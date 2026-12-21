@@ -50,7 +50,7 @@ OUT_DEBUG="$DIST_DIR/stop-alert-${TAG}.debug.apk"
 cp "$RELEASE_APK" "$OUT_RELEASE"
 cp "$DEBUG_APK" "$OUT_DEBUG"
 
-if ! unzip -l "$OUT_RELEASE" | grep -q "assets/hu_transit_stops.bin"; then
+if ! unzip -Z1 "$OUT_RELEASE" "assets/hu_transit_stops.bin" >/dev/null 2>&1; then
   echo "ERROR: assets/hu_transit_stops.bin missing from release APK!"
   exit 1
 fi
