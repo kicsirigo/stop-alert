@@ -1,6 +1,7 @@
 package com.stopalert.app.ui.map
 
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -148,8 +149,15 @@ fun MapLibreMapView(
             map.addOnMapClickListener { latLng ->
                 if (latestShowStops) {
                     val screenPt = map.projection.toScreenLocation(latLng)
+                    val hitHalfPx = 22f * density
+                    val hitBox = RectF(
+                        screenPt.x - hitHalfPx,
+                        screenPt.y - hitHalfPx,
+                        screenPt.x + hitHalfPx,
+                        screenPt.y + hitHalfPx
+                    )
                     val features = runCatching {
-                        map.queryRenderedFeatures(screenPt, LAYER_TRANSIT_STOPS_CIRCLE)
+                        map.queryRenderedFeatures(hitBox, LAYER_TRANSIT_STOPS_CIRCLE)
                     }.getOrNull().orEmpty()
                     val stopId = features.firstOrNull()?.getNumberProperty("stop_id")?.toLong()
                     val tappedStop = stopId?.let { id -> latestTransitStops.firstOrNull { it.id == id } }
@@ -189,7 +197,7 @@ fun MapLibreMapView(
             } else {
                 applyLightThemeTint(style)
             }
-            setupOverlayLayers(style)
+            setupOverlayLayers(style, darkTheme)
             styleReady = true
         }
     }
@@ -378,7 +386,7 @@ private fun applyLightThemeTint(style: Style) {
     )
 }
 
-private fun setupOverlayLayers(style: Style) {
+private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
     val empty = FeatureCollection.fromFeatures(emptyArray())
     if (style.getSource(SOURCE_ZONE) == null) {
         style.addSource(GeoJsonSource(SOURCE_ZONE, empty))
@@ -424,24 +432,31 @@ private fun setupOverlayLayers(style: Style) {
     if (style.getLayer(LAYER_TRANSIT_STOPS_CIRCLE) == null) {
         style.addLayer(
             CircleLayer(LAYER_TRANSIT_STOPS_CIRCLE, SOURCE_TRANSIT_STOPS).withProperties(
-                PropertyFactory.circleRadius(6f),
+                PropertyFactory.circleRadius(6.5f),
                 PropertyFactory.circleColor(Expression.get("color")),
-                PropertyFactory.circleStrokeColor(Color.parseColor("#0F172A")),
-                PropertyFactory.circleStrokeWidth(1.5f)
+                PropertyFactory.circleStrokeColor(
+                    Color.parseColor(if (darkTheme) "#0F172A" else "#FFFFFF")
+                ),
+                PropertyFactory.circleStrokeWidth(1.6f)
             )
         )
     }
     if (style.getLayer(LAYER_TRANSIT_STOPS_LABEL) == null) {
         style.addLayer(
             SymbolLayer(LAYER_TRANSIT_STOPS_LABEL, SOURCE_TRANSIT_STOPS).apply {
-                minZoom = 14.5f
+                minZoom = 14.2f
                 setProperties(
                     PropertyFactory.textField(Expression.get("name")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
                     PropertyFactory.textSize(10.5f),
-                    PropertyFactory.textColor(Color.parseColor("#E2E8F0")),
-                    PropertyFactory.textHaloColor(Color.parseColor("#0F172A")),
-                    PropertyFactory.textHaloWidth(1.2f),
-                    PropertyFactory.textOffset(arrayOf(0f, 1.3f)),
+                    PropertyFactory.textColor(
+                        Color.parseColor(if (darkTheme) "#E2E8F0" else "#0F172A")
+                    ),
+                    PropertyFactory.textHaloColor(
+                        Color.parseColor(if (darkTheme) "#0F172A" else "#F8FAFC")
+                    ),
+                    PropertyFactory.textHaloWidth(1.3f),
+                    PropertyFactory.textOffset(arrayOf(0f, 1.35f)),
                     PropertyFactory.textOptional(true)
                 )
             }

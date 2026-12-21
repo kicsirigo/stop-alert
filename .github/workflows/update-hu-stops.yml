@@ -1,0 +1,39 @@
+name: Update HU Transit Stops
+
+on:
+  schedule:
+    - cron: '0 4 * * *' # Daily at 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-stops:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pyosmium
+        run: pip install --no-cache-dir osmium
+
+      - name: Rebuild Hungary transit stops dataset
+        run: python3 scripts/build-hu-stops.py --out app/src/main/assets/hu_transit_stops.tsv.gz
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet app/src/main/assets/hu_transit_stops.tsv.gz; then
+            echo "No changes in Hungarian transit stops."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/hu_transit_stops.tsv.gz
+          git commit -m "chore(data): update Hungarian transit stops dataset"
+          git push

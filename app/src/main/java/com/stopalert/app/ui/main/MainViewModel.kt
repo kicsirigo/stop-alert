@@ -11,14 +11,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.stopalert.app.BuildConfig
+import com.stopalert.app.data.local.HungaryTransitRepository
 import com.stopalert.app.data.local.SavedZoneEntity
 import com.stopalert.app.data.local.StopAlertDatabase
 import com.stopalert.app.data.network.GitHubUpdateChecker
-import com.stopalert.app.data.network.HungaryTransitStopsApi
 import com.stopalert.app.data.network.PhotonGeocoder
 import com.stopalert.app.data.network.ReleaseUpdate
 import com.stopalert.app.data.network.SearchPlace
 import com.stopalert.app.data.network.TransitStop
+import java.util.Locale
 import com.stopalert.app.data.prefs.AppPreferences
 import com.stopalert.app.data.prefs.AppThemeMode
 import com.stopalert.app.data.prefs.UserSettings
@@ -81,7 +82,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val savedZoneDao = database.savedZoneDao()
     val preferences = AppPreferences(appContext)
     private val geocoder = PhotonGeocoder()
-    private val transitStopsApi = HungaryTransitStopsApi()
+    private val transitRepository = HungaryTransitRepository(appContext)
     private val offlineRegionManager = OfflineRegionManager(appContext)
     private val updateChecker = GitHubUpdateChecker(
         owner = BuildConfig.GITHUB_OWNER,
@@ -163,7 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onMapTap(point: GeoPoint) {
         if (trackingState.value !is TrackingState.Idle) return
         if (_uiState.value.isPinMode) return
-        val formatted = String.format("%.4f, %.4f", point.latitude, point.longitude)
+        val formatted = String.format(Locale.US, "%.4f, %.4f", point.latitude, point.longitude)
         _uiState.update {
             it.copy(
                 selectedDestination = point,
@@ -183,7 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 selectedDestination = point,
                 destinationName = stop.name,
-                destinationSubtitle = "${stop.type.displayLabel} • ${String.format("%.4f, %.4f", stop.latitude, stop.longitude)}",
+                destinationSubtitle = "${stop.type.displayLabel} • ${String.format(Locale.US, "%.4f, %.4f", stop.latitude, stop.longitude)}",
                 selectedTransportMode = mode,
                 radiusMeters = mode.defaultRadiusMeters,
                 isPinMode = false,
@@ -216,23 +217,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun fetchStopsForViewport(viewport: MapViewport) {
         stopsJob?.cancel()
-        if (viewport.zoom < 12.8) {
+        if (viewport.zoom < 12.0) {
             _uiState.update { it.copy(transitStops = emptyList(), isLoadingStops = false) }
             return
         }
         stopsJob = viewModelScope.launch {
-            delay(450L)
-            _uiState.update { it.copy(isLoadingStops = true) }
-            transitStopsApi.fetchStopsInViewport(
+            val stops = transitRepository.getStopsInViewport(
                 south = viewport.south,
                 west = viewport.west,
                 north = viewport.north,
                 east = viewport.east
-            ).onSuccess { stops ->
-                _uiState.update { it.copy(transitStops = stops, isLoadingStops = false) }
-            }.onFailure {
-                _uiState.update { it.copy(isLoadingStops = false) }
-            }
+            )
+            _uiState.update { it.copy(transitStops = stops, isLoadingStops = false) }
         }
     }
 
@@ -243,7 +239,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmCenterPin() {
         val center = _uiState.value.mapCenter ?: _uiState.value.userLocation ?: return
-        val formatted = String.format("%.4f, %.4f", center.latitude, center.longitude)
+        val formatted = String.format(Locale.US, "%.4f, %.4f", center.latitude, center.longitude)
         _uiState.update {
             it.copy(
                 selectedDestination = center,
@@ -277,7 +273,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Instant coordinate / Google Maps URL pinning (works offline!)
         val parsedCoord = CoordinateParser.parseLatLon(query)
         if (parsedCoord != null) {
-            val formatted = String.format("%.5f, %.5f", parsedCoord.latitude, parsedCoord.longitude)
+            val formatted = String.format(Locale.US, "%.5f, %.5f", parsedCoord.latitude, parsedCoord.longitude)
             _uiState.update {
                 it.copy(
                     searchResults = listOf(
@@ -300,25 +296,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         searchJob = viewModelScope.launch {
-            delay(350L)
-            _uiState.update { it.copy(isSearching = true) }
             val bias = _uiState.value.userLocation ?: _uiState.value.mapCenter
+            // 1. Instant offline Hungarian transit stop matches
+            val localStops = transitRepository.searchStops(
+                query = query,
+                biasLat = bias?.latitude,
+                biasLon = bias?.longitude,
+                limit = 5
+            )
+            _uiState.update { it.copy(searchResults = localStops, isSearching = true) }
+
+            // 2. Debounced online Photon address search (Hungary only)
+            delay(320L)
             val result = geocoder.search(
                 query,
                 biasLat = bias?.latitude,
                 biasLon = bias?.longitude,
                 hungaryOnly = true
             )
-            result.onSuccess { places ->
+            result.onSuccess { remotePlaces ->
+                val merged = (localStops + remotePlaces).distinctBy {
+                    "${it.name.lowercase()}_${(it.latitude * 500).toInt()}_${(it.longitude * 500).toInt()}"
+                }.take(8)
                 _uiState.update {
-                    it.copy(searchResults = places, isSearching = false, searchError = null)
+                    it.copy(searchResults = merged, isSearching = false, searchError = null)
                 }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
-                        searchResults = emptyList(),
+                        searchResults = localStops,
                         isSearching = false,
-                        searchError = err.message ?: "Search unavailable offline"
+                        searchError = if (localStops.isEmpty()) (err.message ?: "Search unavailable offline") else null
                     )
                 }
             }

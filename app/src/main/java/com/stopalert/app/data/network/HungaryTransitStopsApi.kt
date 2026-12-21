@@ -178,7 +178,7 @@ class HungaryTransitStopsApi(
         }
 
         internal fun buildOverpassQuery(south: Double, west: Double, north: Double, east: Double): String {
-            val bbox = String.format("%.4f,%.4f,%.4f,%.4f", south, west, north, east)
+            val bbox = String.format(java.util.Locale.US, "%.4f,%.4f,%.4f,%.4f", south, west, north, east)
             return "data=[out:json][timeout:12];(" +
                 "node[\"highway\"=\"bus_stop\"]($bbox);" +
                 "node[\"railway\"~\"^(station|halt|tram_stop|subway_entrance)$\"]($bbox);" +
