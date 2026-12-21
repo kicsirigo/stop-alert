@@ -69,10 +69,14 @@ class GitHubUpdateChecker(
     internal fun parseReleaseIfNewer(jsonString: String): ReleaseUpdate? {
         if (jsonString.isBlank()) return null
         val dto = json.decodeFromString<GitHubReleaseDto>(jsonString)
-        val cleanCurrent = currentVersionName.substringBefore("-debug")
+        val cleanCurrent = currentVersionName.trim().removePrefix("v").substringBefore("-debug")
         if (!SemVer.isNewer(dto.tagName, cleanCurrent)) return null
 
-        val apkAsset = dto.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+        val apkAsset = dto.assets.firstOrNull {
+            it.name.endsWith(".apk", ignoreCase = true) &&
+                !it.name.contains("-debug", ignoreCase = true)
+        } ?: dto.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+
         return ReleaseUpdate(
             tagName = dto.tagName,
             releaseNotes = dto.body.orEmpty().trim(),
