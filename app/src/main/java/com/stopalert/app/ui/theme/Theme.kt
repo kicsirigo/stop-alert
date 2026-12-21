@@ -26,6 +26,8 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFE0A3),
     secondary = EmeraldSafe,
     onSecondary = Color(0xFF002114),
+    secondaryContainer = Color(0xFF452C00),
+    onSecondaryContainer = Color(0xFFFFE0A3),
     background = DeepSlate,
     onBackground = Color(0xFFF1F5F9),
     surface = SlateSurface,
@@ -33,24 +35,26 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = SlateContainer,
     onSurfaceVariant = Color(0xFFCBD5E1),
     error = AlarmCrimson,
-    onError = Color.White
+    onError = Color(0xFFF1F5F9)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = TransitAmberDark,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFF1C1400),
     primaryContainer = Color(0xFFFEF3C7),
     onPrimaryContainer = Color(0xFF451A03),
     secondary = Color(0xFF059669),
-    onSecondary = Color.White,
-    background = Color(0xFFF8FAFC),
+    onSecondary = Color(0xFFF1F5F9),
+    secondaryContainer = Color(0xFFFEF3C7),
+    onSecondaryContainer = Color(0xFF451A03),
+    background = Color(0xFFF1F5F9),
     onBackground = Color(0xFF0F172A),
-    surface = Color.White,
+    surface = Color(0xFFFBFDFE),
     onSurface = Color(0xFF0F172A),
     surfaceVariant = Color(0xFFE2E8F0),
     onSurfaceVariant = Color(0xFF475569),
     error = Color(0xFFDC2626),
-    onError = Color.White
+    onError = Color(0xFFF1F5F9)
 )
 
 @Composable

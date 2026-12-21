@@ -29,6 +29,7 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -107,7 +108,14 @@ fun MapLibreMapView(
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
             mapLibreMap = map
+            val density = context.resources.displayMetrics.density
             map.uiSettings.isCompassEnabled = true
+            map.uiSettings.setCompassMargins(
+                0,
+                (120f * density).toInt(),
+                (12f * density).toInt(),
+                0
+            )
             map.uiSettings.isRotateGesturesEnabled = true
             map.uiSettings.isTiltGesturesEnabled = false
 
@@ -137,6 +145,8 @@ fun MapLibreMapView(
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
             if (darkTheme) {
                 applyDarkThemeTint(style)
+            } else {
+                applyLightThemeTint(style)
             }
             setupOverlayLayers(style)
             styleReady = true
@@ -230,11 +240,81 @@ fun MapLibreMapView(
 }
 
 private fun applyDarkThemeTint(style: Style) {
+    val landColor = Color.parseColor("#162033")
+    val waterColor = Color.parseColor("#1D3557")
+    val parkColor = Color.parseColor("#152E28")
+    val landuseColor = Color.parseColor("#192438")
+    val buildingColor = Color.parseColor("#24344D")
+    val majorRoadColor = Color.parseColor("#D97706")
+    val midRoadColor = Color.parseColor("#64748B")
+    val minorRoadColor = Color.parseColor("#475569")
+    val railColor = Color.parseColor("#94A3B8")
+    val labelText = Color.parseColor("#CBD5E1")
+    val labelHalo = Color.parseColor("#0F172A")
+
+    for (layer in style.layers) {
+        val id = layer.id.lowercase()
+        when (layer) {
+            is BackgroundLayer -> {
+                layer.setProperties(PropertyFactory.backgroundColor(landColor))
+            }
+            is FillLayer -> {
+                when {
+                    id.contains("water") -> layer.setProperties(PropertyFactory.fillColor(waterColor))
+                    id.contains("building") -> layer.setProperties(
+                        PropertyFactory.fillColor(buildingColor),
+                        PropertyFactory.fillOpacity(0.9f)
+                    )
+                    id.contains("park") || id.contains("grass") || id.contains("wood") ||
+                        id.contains("forest") || id.contains("landcover") -> {
+                        layer.setProperties(PropertyFactory.fillColor(parkColor))
+                    }
+                    id.contains("landuse") || id.contains("residential") || id.contains("commercial") -> {
+                        layer.setProperties(PropertyFactory.fillColor(landuseColor))
+                    }
+                }
+            }
+            is LineLayer -> {
+                when {
+                    id.contains("waterway") -> layer.setProperties(
+                        PropertyFactory.lineColor(Color.parseColor("#2563EB")),
+                        PropertyFactory.lineOpacity(0.55f)
+                    )
+                    id.contains("motorway") || id.contains("trunk") -> {
+                        layer.setProperties(PropertyFactory.lineColor(majorRoadColor))
+                    }
+                    id.contains("primary") -> {
+                        layer.setProperties(PropertyFactory.lineColor(Color.parseColor("#B45309")))
+                    }
+                    id.contains("secondary") || id.contains("tertiary") -> {
+                        layer.setProperties(PropertyFactory.lineColor(midRoadColor))
+                    }
+                    id.contains("rail") || id.contains("transit") -> {
+                        layer.setProperties(PropertyFactory.lineColor(railColor))
+                    }
+                    id.contains("road") || id.contains("highway") || id.contains("street") ||
+                        id.contains("bridge") || id.contains("tunnel") || id.contains("path") -> {
+                        layer.setProperties(PropertyFactory.lineColor(minorRoadColor))
+                    }
+                }
+            }
+            is SymbolLayer -> {
+                layer.setProperties(
+                    PropertyFactory.textColor(labelText),
+                    PropertyFactory.textHaloColor(labelHalo),
+                    PropertyFactory.textHaloWidth(1.2f)
+                )
+            }
+        }
+    }
+}
+
+private fun applyLightThemeTint(style: Style) {
     style.getLayerAs<BackgroundLayer>("background")?.setProperties(
-        PropertyFactory.backgroundColor(Color.parseColor("#0F172A"))
+        PropertyFactory.backgroundColor(Color.parseColor("#F1F5F9"))
     )
     style.getLayerAs<FillLayer>("water")?.setProperties(
-        PropertyFactory.fillColor(Color.parseColor("#172554"))
+        PropertyFactory.fillColor(Color.parseColor("#BFDBFE"))
     )
 }
 
@@ -292,7 +372,7 @@ private fun setupOverlayLayers(style: Style) {
             CircleLayer(LAYER_USER_CORE, SOURCE_USER_LOC).withProperties(
                 PropertyFactory.circleRadius(6.5f),
                 PropertyFactory.circleColor(Color.parseColor("#2563EB")),
-                PropertyFactory.circleStrokeColor(Color.WHITE),
+                PropertyFactory.circleStrokeColor(Color.parseColor("#E2E8F0")),
                 PropertyFactory.circleStrokeWidth(2.5f)
             )
         )
@@ -301,7 +381,7 @@ private fun setupOverlayLayers(style: Style) {
         style.addLayer(
             CircleLayer(LAYER_TARGET_HALO, SOURCE_TARGET_PIN).withProperties(
                 PropertyFactory.circleRadius(12f),
-                PropertyFactory.circleColor(Color.WHITE),
+                PropertyFactory.circleColor(Color.parseColor("#E2E8F0")),
                 PropertyFactory.circleOpacity(0.9f)
             )
         )

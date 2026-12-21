@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -45,7 +43,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -162,11 +159,33 @@ fun MainScreen(
                             enabled = !isArmed,
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
                             trailingIcon = {
-                                if (uiState.isSearching) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else if (uiState.searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = viewModel::clearSearch) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (uiState.isSearching) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .padding(end = 4.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else if (uiState.searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = viewModel::clearSearch,
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.setShowFavorites(true) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Bookmarks, contentDescription = "Favorites & Recents")
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.setShowSettings(true) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                                     }
                                 }
                             },
@@ -344,46 +363,35 @@ fun MainScreen(
             }
         }
 
-        // Right-side Map Action FABs
+        // Bottom-anchored thumb-zone container: My Location FAB directly above bottom panel
         Column(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 12.dp, bottom = 140.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SmallFloatingActionButton(
-                onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
-            }
-            SmallFloatingActionButton(
-                onClick = { viewModel.setShowFavorites(true) },
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Icon(Icons.Filled.Bookmarks, contentDescription = "Favorites & Recents")
-            }
-            SmallFloatingActionButton(
-                onClick = { viewModel.setShowSettings(true) },
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Icon(Icons.Filled.Settings, contentDescription = "Settings")
-            }
-        }
-
-        // Bottom Control Panel
-        Surface(
-            modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            shadowElevation = 12.dp,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-            contentColor = MaterialTheme.colorScheme.onSurface
+                .fillMaxWidth()
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 12.dp, bottom = 10.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
+                }
+            }
+
+            // Bottom Control Panel
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                shadowElevation = 12.dp,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,20 +441,34 @@ fun MainScreen(
                     }
                 }
 
-                // Transport Mode Preset Chips
+                // Transport Mode Preset Chips (all 5 visible without clipping)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TransportMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = uiState.selectedTransportMode == mode,
+                        val selected = uiState.selectedTransportMode == mode
+                        Surface(
+                            onClick = { if (!isArmed) viewModel.onSelectTransportMode(mode) },
                             enabled = !isArmed,
-                            onClick = { viewModel.onSelectTransportMode(mode) },
-                            label = { Text(mode.shortLabel) },
-                            leadingIcon = {
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            },
+                            contentColor = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Icon(
                                     imageVector = when (mode) {
                                         TransportMode.CAR -> Icons.Filled.DirectionsCar
@@ -455,11 +477,19 @@ fun MainScreen(
                                         TransportMode.TRAM_METRO -> Icons.Filled.Tram
                                         TransportMode.BIKE_WALK -> Icons.AutoMirrored.Filled.DirectionsWalk
                                     },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                    contentDescription = mode.shortLabel,
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = mode.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
                                 )
                             }
-                        )
+                        }
                     }
                 }
 
@@ -583,6 +613,7 @@ fun MainScreen(
                     }
                 }
             }
+        }
         }
     }
     }

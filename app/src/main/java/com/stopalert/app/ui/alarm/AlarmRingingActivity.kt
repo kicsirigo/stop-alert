@@ -159,7 +159,7 @@ private fun AlarmRingingContent(
                         Icon(
                             imageVector = Icons.Filled.NotificationsActive,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = Color(0xFFF1F5F9),
                             modifier = Modifier.size(44.dp)
                         )
                     }
@@ -175,7 +175,7 @@ private fun AlarmRingingContent(
                 Text(
                     text = destinationName,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
+                    color = Color(0xFFF1F5F9),
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
@@ -205,7 +205,7 @@ private fun AlarmRingingContent(
                         text = "STOP ALARM",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = Color(0xFFF1F5F9)
                     )
                 }
 
@@ -220,7 +220,7 @@ private fun AlarmRingingContent(
                         Text(
                             text = "SNOOZE (${snoozeSeconds}s / ${backupInnerRadiusMeters}m backup)",
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
+                            color = Color(0xFFF1F5F9)
                         )
                     }
                 }
