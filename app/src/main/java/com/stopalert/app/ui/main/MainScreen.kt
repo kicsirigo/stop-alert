@@ -79,7 +79,10 @@ import com.stopalert.app.ui.settings.SettingsScreen
 import kotlin.math.roundToInt
 
 @Composable
-fun MainScreen(viewModel: MainViewModel) {
+fun MainScreen(
+    viewModel: MainViewModel,
+    darkTheme: Boolean
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val trackingState by viewModel.trackingState.collectAsStateWithLifecycle()
     val savedZones by viewModel.savedZones.collectAsStateWithLifecycle()
@@ -112,60 +115,76 @@ fun MainScreen(viewModel: MainViewModel) {
     val activeUserLoc = armedState?.userLocation ?: uiState.userLocation
     val activeRadius = armedState?.effectiveRadiusMeters ?: uiState.radiusMeters.toDouble()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Full-screen MapLibre map
-        MapLibreMapView(
-            modifier = Modifier.fillMaxSize(),
-            destination = armedState?.target?.let {
-                com.stopalert.app.domain.GeoPoint(it.latitude, it.longitude)
-            } ?: uiState.selectedDestination,
-            radiusMeters = activeRadius,
-            backupInnerRadiusMeters = armedState?.backupInnerRadiusMeters,
-            userLocation = activeUserLoc,
-            isArmed = isArmed,
-            cameraRequest = uiState.cameraRequest,
-            onMapTap = viewModel::onMapTap,
-            onMapCenterChanged = viewModel::onMapCenterChanged
-        )
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Full-screen MapLibre map
+            MapLibreMapView(
+                modifier = Modifier.fillMaxSize(),
+                destination = armedState?.target?.let {
+                    com.stopalert.app.domain.GeoPoint(it.latitude, it.longitude)
+                } ?: uiState.selectedDestination,
+                radiusMeters = activeRadius,
+                backupInnerRadiusMeters = armedState?.backupInnerRadiusMeters,
+                userLocation = activeUserLoc,
+                isArmed = isArmed,
+                darkTheme = darkTheme,
+                cameraRequest = uiState.cameraRequest,
+                onMapTap = viewModel::onMapTap,
+                onMapCenterChanged = viewModel::onMapCenterChanged
+            )
 
-        // Top Floating Search + Status Bar + Update Banner
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Search bar
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                shadowElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+            // Top Floating Search + Status Bar + Update Banner
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column {
-                    OutlinedTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = viewModel::onSearchQueryChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search address, station, or stop…") },
-                        singleLine = true,
-                        enabled = !isArmed,
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
-                        trailingIcon = {
-                            if (uiState.isSearching) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else if (uiState.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = viewModel::clearSearch) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
+                // Search bar
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    shadowElevation = 6.dp,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Column {
+                        OutlinedTextField(
+                            value = uiState.searchQuery,
+                            onValueChange = viewModel::onSearchQueryChanged,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Search address, station, or stop…") },
+                            singleLine = true,
+                            enabled = !isArmed,
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
+                            trailingIcon = {
+                                if (uiState.isSearching) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = viewModel::clearSearch) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                    }
                                 }
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            ),
+                            shape = RoundedCornerShape(16.dp)
+                        )
 
                     AnimatedVisibility(visible = uiState.searchResults.isNotEmpty()) {
                         LazyColumn(
@@ -334,19 +353,22 @@ fun MainScreen(viewModel: MainViewModel) {
         ) {
             SmallFloatingActionButton(
                 onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
             }
             SmallFloatingActionButton(
                 onClick = { viewModel.setShowFavorites(true) },
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Filled.Bookmarks, contentDescription = "Favorites & Recents")
             }
             SmallFloatingActionButton(
                 onClick = { viewModel.setShowSettings(true) },
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Filled.Settings, contentDescription = "Settings")
             }
@@ -359,7 +381,8 @@ fun MainScreen(viewModel: MainViewModel) {
                 .fillMaxWidth(),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             shadowElevation = 12.dp,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ) {
             Column(
                 modifier = Modifier
@@ -486,7 +509,8 @@ fun MainScreen(viewModel: MainViewModel) {
                 if (uiState.isAlarmVolumeZero && !uiState.vibrationOnly) {
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            contentColor = MaterialTheme.colorScheme.error
                         ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -560,6 +584,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
     }
 
     if (uiState.showFavoritesSheet) {

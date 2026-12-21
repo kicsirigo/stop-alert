@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -17,6 +18,7 @@ import com.stopalert.app.data.network.PhotonGeocoder
 import com.stopalert.app.data.network.ReleaseUpdate
 import com.stopalert.app.data.network.SearchPlace
 import com.stopalert.app.data.prefs.AppPreferences
+import com.stopalert.app.data.prefs.AppThemeMode
 import com.stopalert.app.data.prefs.UserSettings
 import com.stopalert.app.domain.GeoPoint
 import com.stopalert.app.domain.TransportMode
@@ -26,6 +28,8 @@ import com.stopalert.app.service.LocationTrackingService
 import com.stopalert.app.service.TrackingState
 import com.stopalert.app.service.TrackingStateHolder
 import com.stopalert.app.ui.map.CameraMoveRequest
+import com.stopalert.app.ui.map.OPENFREEMAP_DARK_STYLE
+import com.stopalert.app.ui.map.OPENFREEMAP_LIBERTY_STYLE
 import com.stopalert.app.ui.map.OfflineRegionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -295,6 +299,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun armAlarm() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            _uiState.update { it.copy(showPermissionsSheet = true) }
+            return
+        }
+
         val state = _uiState.value
         val dest = state.selectedDestination ?: return
         val settings = userSettings.value
@@ -343,10 +360,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         // Opportunistically cache offline vector tiles around destination
         if (settings.autoCacheOfflineTiles) {
+            val systemDark = (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val isDark = when (settings.themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> systemDark
+            }
+            val styleUrl = if (isDark) OPENFREEMAP_DARK_STYLE else OPENFREEMAP_LIBERTY_STYLE
             offlineRegionManager.cacheAroundDestination(
                 center = dest,
                 radiusMeters = state.radiusMeters.toDouble(),
-                label = state.destinationName
+                label = state.destinationName,
+                styleUrl = styleUrl
             )
         }
 
@@ -363,7 +389,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appContext,
             vibrationOnly = _uiState.value.vibrationOnly
         )
-        ContextCompat.startForegroundService(appContext, intent)
+        // Use startService (app is in foreground) so testing never requires FGS location permission
+        appContext.startService(intent)
     }
 
     fun checkForUpdates(manual: Boolean) {

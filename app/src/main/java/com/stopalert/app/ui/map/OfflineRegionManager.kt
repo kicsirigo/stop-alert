@@ -22,6 +22,7 @@ class OfflineRegionManager(private val context: Context) {
         center: GeoPoint,
         radiusMeters: Double,
         label: String,
+        styleUrl: String = OPENFREEMAP_LIBERTY_STYLE,
         onComplete: (Boolean) -> Unit = {}
     ) {
         try {
@@ -36,7 +37,7 @@ class OfflineRegionManager(private val context: Context) {
                 .build()
 
             val definition = OfflineTilePyramidRegionDefinition(
-                OPENFREEMAP_LIBERTY_STYLE,
+                styleUrl,
                 bounds,
                 10.0,
                 14.0,

@@ -24,6 +24,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.BackgroundLayer
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
@@ -35,6 +36,7 @@ import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
 const val OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+const val OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 
 private const val SOURCE_ZONE = "stop-alert-zone-source"
 private const val SOURCE_BACKUP_ZONE = "stop-alert-backup-zone-source"
@@ -63,6 +65,7 @@ fun MapLibreMapView(
     backupInnerRadiusMeters: Double?,
     userLocation: GeoPoint?,
     isArmed: Boolean,
+    darkTheme: Boolean,
     cameraRequest: CameraMoveRequest?,
     onMapTap: (GeoPoint) -> Unit,
     onMapCenterChanged: (GeoPoint) -> Unit = {}
@@ -71,6 +74,7 @@ fun MapLibreMapView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnMapTap by rememberUpdatedState(onMapTap)
     val latestOnMapCenterChanged by rememberUpdatedState(onMapCenterChanged)
+    val styleUrl = if (darkTheme) OPENFREEMAP_DARK_STYLE else OPENFREEMAP_LIBERTY_STYLE
 
     val mapView = remember {
         MapView(context).apply {
@@ -123,11 +127,19 @@ fun MapLibreMapView(
                     latestOnMapCenterChanged(GeoPoint(center.latitude, center.longitude))
                 }
             }
+        }
+    }
 
-            map.setStyle(Style.Builder().fromUri(OPENFREEMAP_LIBERTY_STYLE)) { style ->
-                setupOverlayLayers(style)
-                styleReady = true
+    // Load or reload map style when theme changes
+    LaunchedEffect(mapLibreMap, styleUrl, darkTheme) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        styleReady = false
+        map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+            if (darkTheme) {
+                applyDarkThemeTint(style)
             }
+            setupOverlayLayers(style)
+            styleReady = true
         }
     }
 
@@ -214,6 +226,15 @@ fun MapLibreMapView(
     AndroidView(
         factory = { mapView },
         modifier = modifier
+    )
+}
+
+private fun applyDarkThemeTint(style: Style) {
+    style.getLayerAs<BackgroundLayer>("background")?.setProperties(
+        PropertyFactory.backgroundColor(Color.parseColor("#0F172A"))
+    )
+    style.getLayerAs<FillLayer>("water")?.setProperties(
+        PropertyFactory.fillColor(Color.parseColor("#172554"))
     )
 }
 

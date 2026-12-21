@@ -19,11 +19,11 @@ import android.util.Log
 class AlarmPlayer(private val context: Context) {
 
     private var mediaPlayer: MediaPlayer? = null
-    private var isPlaying = false
+    private var active = false
 
     fun start(vibrationOnly: Boolean) {
         stop()
-        isPlaying = true
+        active = true
 
         startVibration()
         if (!vibrationOnly) {
@@ -32,7 +32,7 @@ class AlarmPlayer(private val context: Context) {
     }
 
     fun stop() {
-        isPlaying = false
+        active = false
         try {
             mediaPlayer?.apply {
                 if (isPlaying) stop()
@@ -78,26 +78,30 @@ class AlarmPlayer(private val context: Context) {
     }
 
     private fun startVibration() {
-        val vibrator = getVibrator() ?: return
-        if (!vibrator.hasVibrator()) return
+        try {
+            val vibrator = getVibrator() ?: return
+            if (!vibrator.hasVibrator()) return
 
-        val timings = longArrayOf(0L, 650L, 250L, 650L, 600L)
-        val amplitudes = intArrayOf(0, 255, 0, 255, 0)
-        val effect = VibrationEffect.createWaveform(timings, amplitudes, 0)
+            val timings = longArrayOf(0L, 650L, 250L, 650L, 600L)
+            val amplitudes = intArrayOf(0, 255, 0, 255, 0)
+            val effect = VibrationEffect.createWaveform(timings, amplitudes, 0)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val attrs = VibrationAttributes.Builder()
-                .setUsage(VibrationAttributes.USAGE_ALARM)
-                .build()
-            vibrator.vibrate(effect, attrs)
-        } else {
-            @Suppress("DEPRECATION")
-            val audioAttrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(effect, audioAttrs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                @Suppress("DEPRECATION")
+                val audioAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(effect, audioAttrs)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start alarm vibration", e)
         }
     }
 

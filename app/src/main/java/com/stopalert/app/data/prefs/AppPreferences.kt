@@ -14,7 +14,20 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "stop_alert_prefs")
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): AppThemeMode {
+            return entries.firstOrNull { it.name == name } ?: SYSTEM
+        }
+    }
+}
+
 data class UserSettings(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val vibrationOnlyDefault: Boolean = false,
     val dynamicSpeedRadiusEnabled: Boolean = true,
     val snoozeDurationSeconds: Int = 60,
@@ -28,6 +41,7 @@ data class UserSettings(
 class AppPreferences(private val context: Context) {
 
     private object Keys {
+        val THEME_MODE = stringPreferencesKey("app_theme_mode")
         val VIBRATION_ONLY = booleanPreferencesKey("vibration_only_default")
         val DYNAMIC_SPEED_RADIUS = booleanPreferencesKey("dynamic_speed_radius")
         val SNOOZE_SECONDS = intPreferencesKey("snooze_duration_seconds")
@@ -40,6 +54,7 @@ class AppPreferences(private val context: Context) {
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
         UserSettings(
+            themeMode = AppThemeMode.fromNameOrDefault(prefs[Keys.THEME_MODE]),
             vibrationOnlyDefault = prefs[Keys.VIBRATION_ONLY] ?: false,
             dynamicSpeedRadiusEnabled = prefs[Keys.DYNAMIC_SPEED_RADIUS] ?: true,
             snoozeDurationSeconds = prefs[Keys.SNOOZE_SECONDS] ?: 60,
@@ -49,6 +64,10 @@ class AppPreferences(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             dismissedUpdateTag = prefs[Keys.DISMISSED_UPDATE_TAG]
         )
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setVibrationOnlyDefault(enabled: Boolean) {

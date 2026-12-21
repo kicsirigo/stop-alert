@@ -164,7 +164,10 @@ class LocationTrackingService : Service() {
             distanceText = "Acquiring GPS…",
             etaText = "—"
         )
-        startForegroundCompat(notification)
+        if (!startForegroundCompat(notification)) {
+            stopTrackingAndExit()
+            return
+        }
 
         currentIntervalMs = 3_000L
         startLocationUpdates(currentIntervalMs)
@@ -185,13 +188,6 @@ class LocationTrackingService : Service() {
             backupInnerRadiusMeters = 200,
             maxAccuracyMeters = 100f
         )
-
-        val fgNotification = buildTrackingNotification(
-            targetName = "Test Alarm",
-            distanceText = "Testing audio & vibration",
-            etaText = "—"
-        )
-        startForegroundCompat(fgNotification)
 
         triggerAlarm(
             target = testTarget.copy(vibrationOnly = vibrationOnly),
@@ -423,7 +419,11 @@ class LocationTrackingService : Service() {
             alarmNotifBuilder.addAction(0, "Snooze", snoozeIntent)
         }
 
-        notificationManager.notify(NOTIFICATION_ID_ALARM, alarmNotifBuilder.build())
+        try {
+            notificationManager.notify(NOTIFICATION_ID_ALARM, alarmNotifBuilder.build())
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to post alarm notification", e)
+        }
 
         // Also start directly when app is in foreground / permitted
         try {
@@ -502,15 +502,26 @@ class LocationTrackingService : Service() {
             ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun startForegroundCompat(notification: Notification) {
+    private fun startForegroundCompat(notification: Notification): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID_TRACKING,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
+            if (!hasLocationPermission()) {
+                Log.w(TAG, "Cannot start location foreground service without location permission")
+                return false
+            }
+            return try {
+                startForeground(
+                    NOTIFICATION_ID_TRACKING,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+                true
+            } catch (e: SecurityException) {
+                Log.e(TAG, "SecurityException starting location foreground service", e)
+                false
+            }
         } else {
             startForeground(NOTIFICATION_ID_TRACKING, notification)
+            return true
         }
     }
 
