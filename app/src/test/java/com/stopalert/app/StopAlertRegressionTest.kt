@@ -1,0 +1,92 @@
+package com.stopalert.app
+
+import com.stopalert.app.data.local.HungaryTransitRepository
+import com.stopalert.app.data.network.HungaryTransitStopsApi
+import com.stopalert.app.domain.CoordinateParser
+import com.stopalert.app.ui.theme.EnglishStrings
+import com.stopalert.app.ui.theme.HungarianStrings
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.FileInputStream
+import java.util.Locale
+
+class StopAlertRegressionTest {
+
+    @Test
+    fun bundledHungaryStopsAsset_notGzExtension_andLoadsRealData() = runTest {
+        // Regression guard: Android aapt2 strips .gz extensions in assets/, causing FileNotFoundException
+        assertFalse(
+            "Asset name must not end with .gz because aapt2 decompresses and renames it",
+            HungaryTransitRepository.ASSET_NAME.endsWith(".gz", ignoreCase = true)
+        )
+
+        val assetFile = listOf(
+            File("src/main/assets/${HungaryTransitRepository.ASSET_NAME}"),
+            File("app/src/main/assets/${HungaryTransitRepository.ASSET_NAME}")
+        ).firstOrNull { it.exists() }
+
+        assertNotNull("Expected bundled asset ${HungaryTransitRepository.ASSET_NAME} to exist", assetFile)
+
+        val repo = HungaryTransitRepository { FileInputStream(assetFile!!) }
+
+        // Budapest viewport
+        val bpStops = repo.getStopsInViewport(47.48, 19.04, 47.51, 19.09, maxCount = 500)
+        assertTrue("Expected dense Budapest stops, found ${bpStops.size}", bpStops.size >= 50)
+        assertTrue(
+            "All returned stops must be inside Hungary bbox",
+            bpStops.all { HungaryTransitStopsApi.isInsideHungary(it.latitude, it.longitude) }
+        )
+
+        // Rural Hungary coverage checks (Őriszentpéter, Kiskunfélegyháza, Szeged, Debrecen)
+        val oriszentpeter = repo.searchStops("oriszentpeter")
+        assertTrue("Expected rural stop match for Őriszentpéter", oriszentpeter.isNotEmpty())
+
+        val felegyhaza = repo.searchStops("kiskunfelegyhaza")
+        assertTrue("Expected rural stop match for Kiskunfélegyháza", felegyhaza.isNotEmpty())
+
+        val kalvin = repo.searchStops("kalvin")
+        assertTrue("Expected Budapest stop match for Kálvin", kalvin.isNotEmpty())
+    }
+
+    @Test
+    fun hungarianLocale_doesNotBreakDecimalDotsInQueriesOrCoords() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("hu-HU"))
+            val query = HungaryTransitStopsApi.buildOverpassQuery(47.49, 19.04, 47.51, 19.06)
+            assertTrue("Query must use decimal dots under hu_HU locale: $query", query.contains("47.4900,19.0400,47.5100,19.0600"))
+            assertFalse("Query must not contain Hungarian decimal comma: $query", query.contains("47,4900"))
+
+            val parsed = CoordinateParser.parseLatLon("47.4979, 19.0402")
+            assertNotNull(parsed)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun englishAndHungarianStrings_haveNoBlankLabels() {
+        val en = EnglishStrings
+        val hu = HungarianStrings
+
+        val samples = listOf(
+            en.searchPlaceholder, hu.searchPlaceholder,
+            en.armAlarm, hu.armAlarm,
+            en.stopTracking, hu.stopTracking,
+            en.setPinHere, hu.setPinHere,
+            en.settingsTitle, hu.settingsTitle,
+            en.languageTitle, hu.languageTitle,
+            en.stopAlarm, hu.stopAlarm,
+            en.modeCar, hu.modeCar,
+            en.modeTrain, hu.modeTrain,
+            en.modeBus, hu.modeBus,
+            en.modeTram, hu.modeTram,
+            en.modeWalk, hu.modeWalk
+        )
+        assertTrue("All UI strings must be non-blank", samples.all { it.isNotBlank() })
+    }
+}
