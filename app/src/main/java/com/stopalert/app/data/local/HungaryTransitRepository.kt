@@ -3,6 +3,7 @@ package com.stopalert.app.data.local
 import android.content.Context
 import android.util.Log
 import com.stopalert.app.data.network.SearchPlace
+import com.stopalert.app.data.network.StopRoute
 import com.stopalert.app.data.network.TransitStop
 import com.stopalert.app.data.network.TransitStopType
 import com.stopalert.app.domain.GeoMath
@@ -155,11 +156,22 @@ class HungaryTransitRepository(
             .sortedBy { it.first }
             .take(limit)
             .map { (_, item) ->
+                val linePreview = item.stop.routes
+                    .map { it.line }
+                    .distinct()
+                    .take(5)
+                    .joinToString(", ")
+                val subtitle = if (linePreview.isNotEmpty()) {
+                    "${item.stop.type.displayLabel} • $linePreview"
+                } else {
+                    item.stop.type.displayLabel
+                }
                 SearchPlace(
                     name = item.stop.name,
-                    subtitle = "${item.stop.type.displayLabel} (Offline HU)",
+                    subtitle = subtitle,
                     latitude = item.stop.latitude,
-                    longitude = item.stop.longitude
+                    longitude = item.stop.longitude,
+                    routes = item.stop.routes
                 )
             }
     }
@@ -174,10 +186,12 @@ class HungaryTransitRepository(
                 val t2 = if (t1 >= 0) line.indexOf('\t', t1 + 1) else -1
                 val t3 = if (t2 >= 0) line.indexOf('\t', t2 + 1) else -1
                 if (t1 > 0 && t2 > t1 && t3 > t2 && t3 + 1 < line.length) {
+                    val t4 = line.indexOf('\t', t3 + 1)
                     val lat = line.substring(0, t1).toDoubleOrNull()
                     val lon = line.substring(t1 + 1, t2).toDoubleOrNull()
                     val type = parseTypeCode(line.substring(t2 + 1, t3))
-                    val name = line.substring(t3 + 1)
+                    val name = if (t4 > t3) line.substring(t3 + 1, t4) else line.substring(t3 + 1)
+                    val routesRaw = if (t4 > t3 && t4 + 1 < line.length) line.substring(t4 + 1) else ""
                     if (lat != null && lon != null && type != null && name.isNotBlank()) {
                         result.add(
                             IndexedStop(
@@ -186,7 +200,8 @@ class HungaryTransitRepository(
                                     name = name,
                                     type = type,
                                     latitude = lat,
-                                    longitude = lon
+                                    longitude = lon,
+                                    routes = parseRoutes(routesRaw)
                                 ),
                                 normalizedName = normalizeForSearch(name)
                             )
@@ -197,6 +212,22 @@ class HungaryTransitRepository(
             }
         }
         return result
+    }
+
+    private fun parseRoutes(raw: String): List<StopRoute> {
+        if (raw.isBlank()) return emptyList()
+        val parts = raw.split('|')
+        val out = ArrayList<StopRoute>(parts.size)
+        for (part in parts) {
+            if (part.isBlank()) continue
+            val sep = part.indexOf('>')
+            if (sep > 0) {
+                out.add(StopRoute(line = part.substring(0, sep), destination = part.substring(sep + 1)))
+            } else {
+                out.add(StopRoute(line = part))
+            }
+        }
+        return out
     }
 
     companion object {

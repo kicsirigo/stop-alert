@@ -18,10 +18,10 @@ class HungaryTransitRepositoryTest {
     }
 
     private val sampleTsv = """
-        47.48970	19.06160	M	Kálvin tér M
-        47.50050	19.08300	R	Keleti pályaudvar
+        47.48970	19.06160	M	Kálvin tér M	M3>Újpest-központ|M4>Kelenföld vasútállomás
+        47.50050	19.08300	R	Keleti pályaudvar	S60>Sülysáp|S80>Gödöllő
         46.84010	16.42250	R	Őriszentpéter
-        46.71200	19.84500	B	Kiskunfélegyháza, autóbusz-állomás
+        46.71200	19.84500	B	Kiskunfélegyháza, autóbusz-állomás	5215>Kecskemét
     """.trimIndent() + "\n"
 
     @Test
@@ -31,11 +31,16 @@ class HungaryTransitRepositoryTest {
 
         val budapest = repo.getStopsInViewport(47.45, 19.00, 47.55, 19.15)
         assertEquals(2, budapest.size)
-        assertTrue(budapest.any { it.name == "Kálvin tér M" && it.type == TransitStopType.METRO })
+        val kalvin = budapest.first { it.name == "Kálvin tér M" }
+        assertEquals(TransitStopType.METRO, kalvin.type)
+        assertEquals(2, kalvin.routes.size)
+        assertEquals("M3", kalvin.routes[0].line)
+        assertEquals("Újpest-központ", kalvin.routes[0].destination)
 
         val rural = repo.getStopsInViewport(46.80, 16.38, 46.88, 16.48)
         assertEquals(1, rural.size)
         assertEquals("Őriszentpéter", rural[0].name)
+        assertTrue(rural[0].routes.isEmpty())
     }
 
     @Test

@@ -13,7 +13,8 @@ data class SearchPlace(
     val name: String,
     val subtitle: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val routes: List<StopRoute> = emptyList()
 )
 
 @Serializable

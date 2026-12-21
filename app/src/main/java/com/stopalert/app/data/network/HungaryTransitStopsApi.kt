@@ -24,12 +24,18 @@ enum class TransitStopType(
     TROLLEY("Trolimegálló", TransportMode.BUS, "#FB7185")
 }
 
+data class StopRoute(
+    val line: String,
+    val destination: String = ""
+)
+
 data class TransitStop(
     val id: Long,
     val name: String,
     val type: TransitStopType,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val routes: List<StopRoute> = emptyList()
 )
 
 @Serializable

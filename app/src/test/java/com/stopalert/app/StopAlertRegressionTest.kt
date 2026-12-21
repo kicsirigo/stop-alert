@@ -50,6 +50,18 @@ class StopAlertRegressionTest {
 
         val kalvin = repo.searchStops("kalvin")
         assertTrue("Expected Budapest stop match for Kálvin", kalvin.isNotEmpty())
+
+        // Chaotic hub check: Újpest-központ stops should have line numbers + directions attached
+        val ujpest = repo.searchStops("ujpest-kozpont", limit = 15)
+        assertTrue(
+            "Expected Újpest-központ stops to include route lines/directions",
+            ujpest.any { it.routes.isNotEmpty() }
+        )
+
+        // Merged rail station check: Keleti pályaudvar viewport should have <= 2 rail markers (not 10+ platforms)
+        val keletiRail = repo.getStopsInViewport(47.498, 19.080, 47.503, 19.088)
+            .filter { it.type == com.stopalert.app.data.network.TransitStopType.RAIL }
+        assertTrue("Expected merged Keleti rail station (<= 2), found ${keletiRail.size}", keletiRail.size <= 2)
     }
 
     @Test

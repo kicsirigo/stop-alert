@@ -18,6 +18,7 @@ import com.stopalert.app.data.network.GitHubUpdateChecker
 import com.stopalert.app.data.network.PhotonGeocoder
 import com.stopalert.app.data.network.ReleaseUpdate
 import com.stopalert.app.data.network.SearchPlace
+import com.stopalert.app.data.network.StopRoute
 import com.stopalert.app.data.network.TransitStop
 import java.util.Locale
 import com.stopalert.app.data.prefs.AppPreferences
@@ -50,6 +51,7 @@ data class MainUiState(
     val selectedDestination: GeoPoint? = null,
     val destinationName: String = "Tap map or search destination",
     val destinationSubtitle: String = "",
+    val selectedStopRoutes: List<StopRoute> = emptyList(),
     val selectedTransportMode: TransportMode = TransportMode.BUS,
     val radiusMeters: Int = TransportMode.BUS.defaultRadiusMeters,
     val vibrationOnly: Boolean = false,
@@ -170,6 +172,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDestination = point,
                 destinationName = "Pinned Destination",
                 destinationSubtitle = formatted,
+                selectedStopRoutes = emptyList(),
                 searchResults = emptyList()
             )
         }
@@ -185,6 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDestination = point,
                 destinationName = stop.name,
                 destinationSubtitle = "${stop.type.displayLabel} • ${String.format(Locale.US, "%.4f, %.4f", stop.latitude, stop.longitude)}",
+                selectedStopRoutes = stop.routes,
                 selectedTransportMode = mode,
                 radiusMeters = mode.defaultRadiusMeters,
                 isPinMode = false,
@@ -340,9 +344,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDestination = point,
                 destinationName = place.name,
                 destinationSubtitle = place.subtitle,
+                selectedStopRoutes = place.routes,
                 searchQuery = place.name,
                 searchResults = emptyList(),
-                cameraRequest = CameraMoveRequest(point, zoom = 14.0)
+                cameraRequest = CameraMoveRequest(point, zoom = 14.5)
             )
         }
         checkIfFavorite(point)
