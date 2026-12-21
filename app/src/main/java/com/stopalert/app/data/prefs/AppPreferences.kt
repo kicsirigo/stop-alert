@@ -26,8 +26,21 @@ enum class AppThemeMode(val label: String) {
     }
 }
 
+enum class AppLanguage(val label: String) {
+    SYSTEM("System"),
+    HU("Magyar"),
+    EN("English");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): AppLanguage {
+            return entries.firstOrNull { it.name == name } ?: SYSTEM
+        }
+    }
+}
+
 data class UserSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val vibrationOnlyDefault: Boolean = false,
     val dynamicSpeedRadiusEnabled: Boolean = true,
     val snoozeDurationSeconds: Int = 60,
@@ -42,6 +55,7 @@ class AppPreferences(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val LANGUAGE = stringPreferencesKey("app_language")
         val VIBRATION_ONLY = booleanPreferencesKey("vibration_only_default")
         val DYNAMIC_SPEED_RADIUS = booleanPreferencesKey("dynamic_speed_radius")
         val SNOOZE_SECONDS = intPreferencesKey("snooze_duration_seconds")
@@ -55,6 +69,7 @@ class AppPreferences(private val context: Context) {
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
         UserSettings(
             themeMode = AppThemeMode.fromNameOrDefault(prefs[Keys.THEME_MODE]),
+            language = AppLanguage.fromNameOrDefault(prefs[Keys.LANGUAGE]),
             vibrationOnlyDefault = prefs[Keys.VIBRATION_ONLY] ?: false,
             dynamicSpeedRadiusEnabled = prefs[Keys.DYNAMIC_SPEED_RADIUS] ?: true,
             snoozeDurationSeconds = prefs[Keys.SNOOZE_SECONDS] ?: 60,
@@ -68,6 +83,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.LANGUAGE] = language.name }
     }
 
     suspend fun setVibrationOnlyDefault(enabled: Boolean) {

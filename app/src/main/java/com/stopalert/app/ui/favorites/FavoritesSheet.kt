@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.stopalert.app.data.local.SavedZoneEntity
 import com.stopalert.app.domain.GeoMath
 import com.stopalert.app.domain.TransportMode
+import com.stopalert.app.ui.theme.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,6 +45,7 @@ fun FavoritesSheet(
     onToggleFavorite: (SavedZoneEntity) -> Unit,
     onDelete: (SavedZoneEntity) -> Unit
 ) {
+    val s = LocalAppStrings.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -51,13 +53,13 @@ fun FavoritesSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "Favorites & Recent Zones",
+                text = s.favoritesTitle,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Tap a zone to load it on the map, or tap Arm for one-tap commute setup.",
+                text = s.favoritesSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -65,7 +67,7 @@ fun FavoritesSheet(
 
             if (zones.isEmpty()) {
                 Text(
-                    text = "No saved zones yet. Pin a destination on the map and tap the star icon or arm an alarm to save it here.",
+                    text = s.favoritesEmpty,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp)
@@ -77,6 +79,13 @@ fun FavoritesSheet(
                 ) {
                     items(zones, key = { it.id }) { zone ->
                         val mode = TransportMode.fromNameOrDefault(zone.transportModeName)
+                        val modeLabel = when (mode) {
+                            TransportMode.CAR -> s.modeCar
+                            TransportMode.TRAIN -> s.modeTrain
+                            TransportMode.BUS -> s.modeBus
+                            TransportMode.TRAM_METRO -> s.modeTram
+                            TransportMode.BIKE_WALK -> s.modeWalk
+                        }
                         Card(
                             onClick = { onSelect(zone) },
                             colors = CardDefaults.cardColors(
@@ -107,8 +116,8 @@ fun FavoritesSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${mode.shortLabel} • ${GeoMath.formatDistance(zone.radiusMeters.toDouble())}" +
-                                            if (zone.vibrationOnly) " • Vibrate only" else "",
+                                        text = "$modeLabel • ${GeoMath.formatDistance(zone.radiusMeters.toDouble())}" +
+                                            if (zone.vibrationOnly) " • ${s.vibrateOnlyShort}" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -119,7 +128,7 @@ fun FavoritesSheet(
                                 FilledTonalButton(onClick = { onArmNow(zone) }) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Arm")
+                                    Text(s.armShort)
                                 }
 
                                 IconButton(onClick = { onDelete(zone) }) {

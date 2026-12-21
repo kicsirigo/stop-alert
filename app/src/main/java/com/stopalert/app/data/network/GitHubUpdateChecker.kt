@@ -74,7 +74,7 @@ class GitHubUpdateChecker(
 
         val apkAsset = dto.assets.firstOrNull {
             it.name.endsWith(".apk", ignoreCase = true) &&
-                !it.name.contains("-debug", ignoreCase = true)
+                !it.name.contains("debug", ignoreCase = true)
         } ?: dto.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
 
         return ReleaseUpdate(

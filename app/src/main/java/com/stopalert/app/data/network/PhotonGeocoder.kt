@@ -40,7 +40,9 @@ internal data class PhotonProperties(
     val city: String? = null,
     val state: String? = null,
     val country: String? = null,
+    val countrycode: String? = null,
     val postcode: String? = null,
+    val osm_key: String? = null,
     val osm_value: String? = null
 )
 
@@ -54,7 +56,8 @@ class PhotonGeocoder(
         query: String,
         biasLat: Double? = null,
         biasLon: Double? = null,
-        limit: Int = 6
+        limit: Int = 8,
+        hungaryOnly: Boolean = true
     ): Result<List<SearchPlace>> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return@withContext Result.success(emptyList())
@@ -63,6 +66,10 @@ class PhotonGeocoder(
             val urlBuilder = "https://photon.komoot.io/api/".toHttpUrl().newBuilder()
                 .addQueryParameter("q", trimmed)
                 .addQueryParameter("limit", limit.toString())
+
+            if (hungaryOnly) {
+                urlBuilder.addQueryParameter("bbox", HUNGARY_BBOX)
+            }
 
             if (biasLat != null && biasLon != null) {
                 urlBuilder.addQueryParameter("lat", biasLat.toString())
@@ -80,20 +87,28 @@ class PhotonGeocoder(
                     error("Photon search failed with HTTP ${response.code}")
                 }
                 val body = response.body?.string().orEmpty()
-                parseResponse(body)
+                parseResponse(body, hungaryOnly = hungaryOnly)
             }
         }
     }
 
-    internal fun parseResponse(jsonString: String): List<SearchPlace> {
+    internal fun parseResponse(jsonString: String, hungaryOnly: Boolean = false): List<SearchPlace> {
         if (jsonString.isBlank()) return emptyList()
         val parsed = json.decodeFromString<PhotonResponse>(jsonString)
-        return parsed.features.mapNotNull { feature ->
+
+        val ranked = parsed.features.mapNotNull { feature ->
             val coords = feature.geometry.coordinates
             if (coords.size < 2) return@mapNotNull null
             val lon = coords[0]
             val lat = coords[1]
             val p = feature.properties
+
+            if (hungaryOnly) {
+                val isHuCode = p.countrycode.equals("HU", ignoreCase = true)
+                val inHuBox = HungaryTransitStopsApi.isInsideHungary(lat, lon)
+                if (!isHuCode && !inHuBox) return@mapNotNull null
+                if (p.countrycode != null && !isHuCode) return@mapNotNull null
+            }
 
             val streetFull = listOfNotNull(p.street, p.housenumber).joinToString(" ").trim()
             val primaryName = p.name?.takeIf { it.isNotBlank() }
@@ -101,23 +116,44 @@ class PhotonGeocoder(
                 ?: p.city?.takeIf { it.isNotBlank() }
                 ?: return@mapNotNull null
 
+            val stopLabel = transitLabelFor(p.osm_key, p.osm_value)
             val subtitleParts = buildList {
+                if (stopLabel != null) add(stopLabel)
                 if (streetFull.isNotBlank() && streetFull != primaryName) add(streetFull)
                 p.city?.takeIf { it.isNotBlank() && it != primaryName }?.let { add(it) }
                 p.state?.takeIf { it.isNotBlank() && it != p.city }?.let { add(it) }
                 p.country?.takeIf { it.isNotBlank() }?.let { add(it) }
             }
 
-            SearchPlace(
+            val isStop = stopLabel != null
+            isStop to SearchPlace(
                 name = primaryName,
                 subtitle = subtitleParts.joinToString(", "),
                 latitude = lat,
                 longitude = lon
             )
         }
+
+        // Show transit stops first when relevance is comparable
+        return ranked.sortedByDescending { it.first }.map { it.second }
     }
 
     companion object {
+        const val HUNGARY_BBOX = "16.113,45.737,22.897,48.585"
+
+        internal fun transitLabelFor(osmKey: String?, osmValue: String?): String? {
+            return when {
+                osmValue == "bus_stop" -> "Buszmegálló"
+                osmValue == "tram_stop" -> "Villamosmegálló"
+                osmValue == "subway_entrance" || osmValue == "subway" -> "Metróállomás"
+                osmValue == "station" && osmKey == "railway" -> "Vasútállomás"
+                osmValue == "halt" && osmKey == "railway" -> "Vasúti megálló"
+                osmValue == "trolleybus" -> "Trolimegálló"
+                osmKey == "public_transport" && (osmValue == "stop_position" || osmValue == "platform") -> "Tömegközlekedési megálló"
+                else -> null
+            }
+        }
+
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)

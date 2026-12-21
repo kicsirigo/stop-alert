@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.stopalert.app.ui.theme.LocalAppStrings
 
 @SuppressLint("BatteryLife")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +51,7 @@ fun PermissionsSheet(
     onLocationGranted: () -> Unit
 ) {
     val context = LocalContext.current
+    val s = LocalAppStrings.current
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val fineLocationGranted = remember(refreshTick) {
@@ -109,20 +111,21 @@ fun PermissionsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Reliable Wake-Up Permissions",
+                text = s.permissionsTitle,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Stop Alert runs 100% locally on your device. Grant these permissions once so Android won't kill GPS tracking while your screen is off.",
+                text = s.permissionsSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             PermissionRow(
-                title = "Precise Location",
-                subtitle = "Required to measure distance to your stop.",
+                title = s.permLocationTitle,
+                subtitle = s.permLocationSub,
                 granted = fineLocationGranted,
+                allowLabel = s.allow,
                 onGrant = {
                     fineLauncher.launch(
                         arrayOf(
@@ -135,10 +138,11 @@ fun PermissionsSheet(
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 PermissionRow(
-                    title = "Background Location",
-                    subtitle = "Keeps tracking when screen is locked or app is minimized.",
+                    title = s.permBgLocationTitle,
+                    subtitle = s.permBgLocationSub,
                     granted = bgLocationGranted,
                     enabled = fineLocationGranted,
+                    allowLabel = s.allow,
                     onGrant = {
                         bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                     }
@@ -147,9 +151,10 @@ fun PermissionsSheet(
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 PermissionRow(
-                    title = "Notifications",
-                    subtitle = "Shows live distance/ETA and fires the alarm alert.",
+                    title = s.permNotificationsTitle,
+                    subtitle = s.permNotificationsSub,
                     granted = notificationsGranted,
+                    allowLabel = s.allow,
                     onGrant = {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
@@ -158,9 +163,10 @@ fun PermissionsSheet(
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 PermissionRow(
-                    title = "Full-Screen Alarm",
-                    subtitle = "Wakes your lock screen when entering the zone.",
+                    title = s.permFullScreenTitle,
+                    subtitle = s.permFullScreenSub,
                     granted = fullScreenGranted,
+                    allowLabel = s.allow,
                     onGrant = {
                         val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
                             data = Uri.parse("package:${context.packageName}")
@@ -171,9 +177,10 @@ fun PermissionsSheet(
             }
 
             PermissionRow(
-                title = "Ignore Battery Optimizations",
-                subtitle = "Prevents Doze mode & OEM killers from stopping GPS.",
+                title = s.permBatteryTitle,
+                subtitle = s.permBatterySub,
                 granted = ignoringBatteryOpt,
+                allowLabel = s.allow,
                 onGrant = {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                         data = Uri.parse("package:${context.packageName}")
@@ -190,7 +197,7 @@ fun PermissionsSheet(
                     .fillMaxWidth()
                     .padding(bottom = 24.dp)
             ) {
-                Text(if (fineLocationGranted) "Done" else "Continue for Now")
+                Text(if (fineLocationGranted) s.done else s.continueForNow)
             }
         }
     }
@@ -202,6 +209,7 @@ private fun PermissionRow(
     subtitle: String,
     granted: Boolean,
     enabled: Boolean = true,
+    allowLabel: String = "Allow",
     onGrant: () -> Unit
 ) {
     Row(
@@ -225,7 +233,7 @@ private fun PermissionRow(
         Spacer(modifier = Modifier.width(8.dp))
         if (!granted) {
             FilledTonalButton(onClick = onGrant, enabled = enabled) {
-                Text("Allow")
+                Text(allowLabel)
             }
         }
     }

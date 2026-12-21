@@ -16,6 +16,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.stopalert.app.data.network.TransitStop
+import com.stopalert.app.data.network.TransitStopType
 import com.stopalert.app.domain.GeoMath
 import com.stopalert.app.domain.GeoPoint
 import org.maplibre.android.camera.CameraPosition
@@ -24,6 +26,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.BackgroundLayer
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -41,16 +44,28 @@ const val OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 
 private const val SOURCE_ZONE = "stop-alert-zone-source"
 private const val SOURCE_BACKUP_ZONE = "stop-alert-backup-zone-source"
+private const val SOURCE_TRANSIT_STOPS = "stop-alert-transit-stops-source"
 private const val SOURCE_TARGET_PIN = "stop-alert-target-pin-source"
 private const val SOURCE_USER_LOC = "stop-alert-user-loc-source"
 
 private const val LAYER_ZONE_FILL = "stop-alert-zone-fill"
 private const val LAYER_ZONE_STROKE = "stop-alert-zone-stroke"
 private const val LAYER_BACKUP_STROKE = "stop-alert-backup-stroke"
+private const val LAYER_TRANSIT_STOPS_CIRCLE = "stop-alert-transit-stops-circle"
+private const val LAYER_TRANSIT_STOPS_LABEL = "stop-alert-transit-stops-label"
 private const val LAYER_TARGET_HALO = "stop-alert-target-halo"
 private const val LAYER_TARGET_CORE = "stop-alert-target-core"
 private const val LAYER_USER_HALO = "stop-alert-user-halo"
 private const val LAYER_USER_CORE = "stop-alert-user-core"
+
+data class MapViewport(
+    val center: GeoPoint,
+    val zoom: Double,
+    val south: Double,
+    val west: Double,
+    val north: Double,
+    val east: Double
+)
 
 data class CameraMoveRequest(
     val target: GeoPoint,
@@ -65,16 +80,22 @@ fun MapLibreMapView(
     radiusMeters: Double,
     backupInnerRadiusMeters: Double?,
     userLocation: GeoPoint?,
+    transitStops: List<TransitStop>,
+    showTransitStops: Boolean,
     isArmed: Boolean,
     darkTheme: Boolean,
     cameraRequest: CameraMoveRequest?,
     onMapTap: (GeoPoint) -> Unit,
-    onMapCenterChanged: (GeoPoint) -> Unit = {}
+    onTransitStopTap: (TransitStop) -> Unit = {},
+    onMapViewportChanged: (MapViewport) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnMapTap by rememberUpdatedState(onMapTap)
-    val latestOnMapCenterChanged by rememberUpdatedState(onMapCenterChanged)
+    val latestOnTransitStopTap by rememberUpdatedState(onTransitStopTap)
+    val latestOnViewportChanged by rememberUpdatedState(onMapViewportChanged)
+    val latestTransitStops by rememberUpdatedState(transitStops)
+    val latestShowStops by rememberUpdatedState(showTransitStops)
     val styleUrl = if (darkTheme) OPENFREEMAP_DARK_STYLE else OPENFREEMAP_LIBERTY_STYLE
 
     val mapView = remember {
@@ -125,15 +146,35 @@ fun MapLibreMapView(
                 .build()
 
             map.addOnMapClickListener { latLng ->
+                if (latestShowStops) {
+                    val screenPt = map.projection.toScreenLocation(latLng)
+                    val features = runCatching {
+                        map.queryRenderedFeatures(screenPt, LAYER_TRANSIT_STOPS_CIRCLE)
+                    }.getOrNull().orEmpty()
+                    val stopId = features.firstOrNull()?.getNumberProperty("stop_id")?.toLong()
+                    val tappedStop = stopId?.let { id -> latestTransitStops.firstOrNull { it.id == id } }
+                    if (tappedStop != null) {
+                        latestOnTransitStopTap(tappedStop)
+                        return@addOnMapClickListener true
+                    }
+                }
                 latestOnMapTap(GeoPoint(latLng.latitude, latLng.longitude))
                 true
             }
 
             map.addOnCameraIdleListener {
-                val center = map.cameraPosition.target
-                if (center != null) {
-                    latestOnMapCenterChanged(GeoPoint(center.latitude, center.longitude))
-                }
+                val center = map.cameraPosition.target ?: return@addOnCameraIdleListener
+                val bounds = map.projection.visibleRegion.latLngBounds
+                latestOnViewportChanged(
+                    MapViewport(
+                        center = GeoPoint(center.latitude, center.longitude),
+                        zoom = map.cameraPosition.zoom,
+                        south = bounds.latitudeSouth,
+                        west = bounds.longitudeWest,
+                        north = bounds.latitudeNorth,
+                        east = bounds.longitudeEast
+                    )
+                )
             }
         }
     }
@@ -204,6 +245,25 @@ fun MapLibreMapView(
             backupSource?.setGeoJson(empty)
             pinSource?.setGeoJson(empty)
         }
+    }
+
+    // Update Hungarian public transit stops GeoJSON layer
+    LaunchedEffect(styleReady, transitStops, showTransitStops) {
+        val style = mapLibreMap?.style ?: return@LaunchedEffect
+        if (!styleReady || !style.isFullyLoaded) return@LaunchedEffect
+        val stopSource = style.getSourceAs<GeoJsonSource>(SOURCE_TRANSIT_STOPS)
+        if (!showTransitStops || transitStops.isEmpty()) {
+            stopSource?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+            return@LaunchedEffect
+        }
+        val features = transitStops.map { stop ->
+            val f = Feature.fromGeometry(Point.fromLngLat(stop.longitude, stop.latitude))
+            f.addNumberProperty("stop_id", stop.id)
+            f.addStringProperty("name", stop.name)
+            f.addStringProperty("color", stop.type.hexColor)
+            f
+        }
+        stopSource?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     // Update user location dot
@@ -326,6 +386,9 @@ private fun setupOverlayLayers(style: Style) {
     if (style.getSource(SOURCE_BACKUP_ZONE) == null) {
         style.addSource(GeoJsonSource(SOURCE_BACKUP_ZONE, empty))
     }
+    if (style.getSource(SOURCE_TRANSIT_STOPS) == null) {
+        style.addSource(GeoJsonSource(SOURCE_TRANSIT_STOPS, empty))
+    }
     if (style.getSource(SOURCE_TARGET_PIN) == null) {
         style.addSource(GeoJsonSource(SOURCE_TARGET_PIN, empty))
     }
@@ -356,6 +419,32 @@ private fun setupOverlayLayers(style: Style) {
                 PropertyFactory.lineWidth(2.0f),
                 PropertyFactory.lineDasharray(arrayOf(3f, 2f))
             )
+        )
+    }
+    if (style.getLayer(LAYER_TRANSIT_STOPS_CIRCLE) == null) {
+        style.addLayer(
+            CircleLayer(LAYER_TRANSIT_STOPS_CIRCLE, SOURCE_TRANSIT_STOPS).withProperties(
+                PropertyFactory.circleRadius(6f),
+                PropertyFactory.circleColor(Expression.get("color")),
+                PropertyFactory.circleStrokeColor(Color.parseColor("#0F172A")),
+                PropertyFactory.circleStrokeWidth(1.5f)
+            )
+        )
+    }
+    if (style.getLayer(LAYER_TRANSIT_STOPS_LABEL) == null) {
+        style.addLayer(
+            SymbolLayer(LAYER_TRANSIT_STOPS_LABEL, SOURCE_TRANSIT_STOPS).apply {
+                minZoom = 14.5f
+                setProperties(
+                    PropertyFactory.textField(Expression.get("name")),
+                    PropertyFactory.textSize(10.5f),
+                    PropertyFactory.textColor(Color.parseColor("#E2E8F0")),
+                    PropertyFactory.textHaloColor(Color.parseColor("#0F172A")),
+                    PropertyFactory.textHaloWidth(1.2f),
+                    PropertyFactory.textOffset(arrayOf(0f, 1.3f)),
+                    PropertyFactory.textOptional(true)
+                )
+            }
         )
     }
     if (style.getLayer(LAYER_USER_HALO) == null) {

@@ -46,7 +46,7 @@ if [ -z "$RELEASE_APK" ] || [ -z "$DEBUG_APK" ]; then
 fi
 
 OUT_RELEASE="$DIST_DIR/stop-alert-${TAG}.apk"
-OUT_DEBUG="$DIST_DIR/stop-alert-${TAG}-debug.apk"
+OUT_DEBUG="$DIST_DIR/stop-alert-${TAG}.debug.apk"
 cp "$RELEASE_APK" "$OUT_RELEASE"
 cp "$DEBUG_APK" "$OUT_DEBUG"
 
@@ -59,7 +59,7 @@ fi
 (
   cd "$DIST_DIR"
   sha256sum "stop-alert-${TAG}.apk" > "stop-alert-${TAG}.apk.sha256"
-  sha256sum "stop-alert-${TAG}-debug.apk" > "stop-alert-${TAG}-debug.apk.sha256"
+  sha256sum "stop-alert-${TAG}.debug.apk" > "stop-alert-${TAG}.debug.apk.sha256"
 )
 
 if ! git rev-parse "$TAG" >/dev/null 2>&1; then

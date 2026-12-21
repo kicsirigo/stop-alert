@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -43,45 +44,62 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.stopalert.app.data.prefs.AppLanguage
+import com.stopalert.app.data.prefs.AppPreferences
+import com.stopalert.app.data.prefs.UserSettings
 import com.stopalert.app.domain.GeoMath
 import com.stopalert.app.service.LocationTrackingService
 import com.stopalert.app.service.TrackingState
 import com.stopalert.app.service.TrackingStateHolder
+import com.stopalert.app.ui.theme.EnglishStrings
+import com.stopalert.app.ui.theme.HungarianStrings
+import com.stopalert.app.ui.theme.LocalAppStrings
 import com.stopalert.app.ui.theme.StopAlertTheme
+import java.util.Locale
 
 class AlarmRingingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureLockScreenBehavior()
+        val preferences = AppPreferences(applicationContext)
 
         setContent {
-            StopAlertTheme(darkTheme = true) {
-                val state by TrackingStateHolder.state.collectAsStateWithLifecycle()
+            val settings by preferences.settingsFlow.collectAsStateWithLifecycle(initialValue = UserSettings())
+            val systemIsHu = Locale.getDefault().language.equals("hu", ignoreCase = true)
+            val strings = when (settings.language) {
+                AppLanguage.HU -> HungarianStrings
+                AppLanguage.EN -> EnglishStrings
+                AppLanguage.SYSTEM -> if (systemIsHu) HungarianStrings else EnglishStrings
+            }
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                StopAlertTheme(darkTheme = true) {
+                    val state by TrackingStateHolder.state.collectAsStateWithLifecycle()
 
-                LaunchedEffect(state) {
-                    if (state !is TrackingState.Ringing) {
-                        finish()
-                    }
-                }
-
-                val ringing = state as? TrackingState.Ringing
-                if (ringing != null) {
-                    AlarmRingingContent(
-                        destinationName = ringing.target.name,
-                        distanceMeters = ringing.distanceMeters,
-                        snoozeSeconds = ringing.target.snoozeDurationSeconds,
-                        backupInnerRadiusMeters = ringing.target.backupInnerRadiusMeters,
-                        isTestAlarm = ringing.isTestAlarm,
-                        onStop = {
-                            startService(LocationTrackingService.buildStopIntent(this))
-                            finish()
-                        },
-                        onSnooze = {
-                            startService(LocationTrackingService.buildSnoozeIntent(this))
+                    LaunchedEffect(state) {
+                        if (state !is TrackingState.Ringing) {
                             finish()
                         }
-                    )
+                    }
+
+                    val ringing = state as? TrackingState.Ringing
+                    if (ringing != null) {
+                        AlarmRingingContent(
+                            destinationName = ringing.target.name,
+                            distanceMeters = ringing.distanceMeters,
+                            snoozeSeconds = ringing.target.snoozeDurationSeconds,
+                            backupInnerRadiusMeters = ringing.target.backupInnerRadiusMeters,
+                            isTestAlarm = ringing.isTestAlarm,
+                            onStop = {
+                                startService(LocationTrackingService.buildStopIntent(this))
+                                finish()
+                            },
+                            onSnooze = {
+                                startService(LocationTrackingService.buildSnoozeIntent(this))
+                                finish()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -115,6 +133,7 @@ private fun AlarmRingingContent(
     onStop: () -> Unit,
     onSnooze: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val infiniteTransition = rememberInfiniteTransition(label = "alarm_pulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.92f,
@@ -166,7 +185,7 @@ private fun AlarmRingingContent(
                 }
 
                 Text(
-                    text = if (isTestAlarm) "TEST ALARM" else "WAKE UP — APPROACHING STOP",
+                    text = if (isTestAlarm) s.testAlarmBanner else s.wakeUpBanner,
                     style = MaterialTheme.typography.labelLarge,
                     color = Color(0xFFFCA5A5),
                     fontWeight = FontWeight.Bold
@@ -182,7 +201,7 @@ private fun AlarmRingingContent(
 
                 if (distanceMeters != null) {
                     Text(
-                        text = "${GeoMath.formatDistance(distanceMeters)} from destination",
+                        text = s.distanceFromDestination(GeoMath.formatDistance(distanceMeters)),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFFFDE68A)
                     )
@@ -202,7 +221,7 @@ private fun AlarmRingingContent(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
                     Text(
-                        text = "STOP ALARM",
+                        text = s.stopAlarm,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFF1F5F9)
@@ -218,7 +237,7 @@ private fun AlarmRingingContent(
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
-                            text = "SNOOZE (${snoozeSeconds}s / ${backupInnerRadiusMeters}m backup)",
+                            text = s.snoozeButton(snoozeSeconds, backupInnerRadiusMeters),
                             style = MaterialTheme.typography.titleSmall,
                             color = Color(0xFFF1F5F9)
                         )

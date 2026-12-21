@@ -42,9 +42,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stopalert.app.BuildConfig
 import com.stopalert.app.data.network.ReleaseUpdate
+import com.stopalert.app.data.prefs.AppLanguage
 import com.stopalert.app.data.prefs.AppPreferences
 import com.stopalert.app.data.prefs.AppThemeMode
 import com.stopalert.app.data.prefs.UserSettings
+import com.stopalert.app.ui.theme.LocalAppStrings
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -62,14 +64,15 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalAppStrings.current
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings & Reliability") },
+                title = { Text(s.settingsTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
                     }
                 }
             )
@@ -91,18 +94,49 @@ fun SettingsScreen(
             // Appearance (System / Light / Dark)
             Card(colors = cardColors) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(s.appearanceTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Matches both the app interface and the map style (dark or light).",
+                        text = s.appearanceSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppThemeMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                AppThemeMode.SYSTEM -> s.themeSystem
+                                AppThemeMode.LIGHT -> s.themeLight
+                                AppThemeMode.DARK -> s.themeDark
+                            }
                             FilterChip(
                                 selected = settings.themeMode == mode,
                                 onClick = { scope.launch { preferences.setThemeMode(mode) } },
-                                label = { Text(mode.label) }
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Language (System / Magyar / English)
+            Card(colors = cardColors) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(s.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = s.languageSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            val label = when (lang) {
+                                AppLanguage.SYSTEM -> s.themeSystem
+                                AppLanguage.HU -> "Magyar"
+                                AppLanguage.EN -> "English"
+                            }
+                            FilterChip(
+                                selected = settings.language == lang,
+                                onClick = { scope.launch { preferences.setLanguage(lang) } },
+                                label = { Text(label) }
                             )
                         }
                     }
@@ -112,25 +146,25 @@ fun SettingsScreen(
             // Tracking & Geofence Safeguards
             Card(colors = cardColors) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Geofence Safeguards", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(s.geofenceSafeguards, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                     SettingToggleRow(
-                        title = "Dynamic Speed-Adjusted Radius",
-                        subtitle = "Expands the trigger zone slightly at highway/train speeds to prevent overshooting.",
+                        title = s.dynamicSpeedTitle,
+                        subtitle = s.dynamicSpeedSub,
                         checked = settings.dynamicSpeedRadiusEnabled,
                         onCheckedChange = { scope.launch { preferences.setDynamicSpeedRadiusEnabled(it) } }
                     )
 
                     SettingToggleRow(
-                        title = "Auto-Cache Offline Map Tiles",
-                        subtitle = "Caches vector tiles around your destination when arming for tunnels & rural trips.",
+                        title = s.autoCacheTitle,
+                        subtitle = s.autoCacheSub,
                         checked = settings.autoCacheOfflineTiles,
                         onCheckedChange = { scope.launch { preferences.setAutoCacheOfflineTiles(it) } }
                     )
 
                     Column {
                         Text(
-                            text = "Snooze Duration: ${settings.snoozeDurationSeconds} s",
+                            text = s.snoozeDuration(settings.snoozeDurationSeconds),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Slider(
@@ -143,7 +177,7 @@ fun SettingsScreen(
 
                     Column {
                         Text(
-                            text = "Backup Inner Radius (Snooze): ${settings.backupInnerRadiusMeters} m",
+                            text = s.backupInnerRadius(settings.backupInnerRadiusMeters),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Slider(
@@ -156,7 +190,7 @@ fun SettingsScreen(
 
                     Column {
                         Text(
-                            text = "GPS Drift Filter (Max Accuracy): ${settings.maxAccuracyMeters.roundToInt()} m",
+                            text = s.gpsDriftFilter(settings.maxAccuracyMeters.roundToInt()),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Slider(
@@ -174,16 +208,16 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.BatteryAlert, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Background & OEM Battery Tips", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.oemBatteryTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "Detected device manufacturer: ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }}. Some OEMs (Xiaomi, Samsung, Huawei, Oppo, OnePlus) aggressively kill background GPS apps even with a Foreground Service.",
+                        text = s.oemBatteryBody(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = onOpenPermissions) {
-                            Text("Review Permissions")
+                            Text(s.reviewPermissions)
                         }
                         Button(onClick = {
                             val slug = Build.MANUFACTURER.lowercase().replace(" ", "")
@@ -203,10 +237,10 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("App Updates (GitHub Releases)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.updatesTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "Installed version: v${BuildConfig.VERSION_NAME}",
+                        text = s.installedVersion(BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -219,14 +253,14 @@ fun SettingsScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = onCheckUpdates, enabled = !isCheckingUpdate) {
-                            Text(if (isCheckingUpdate) "Checking…" else "Check for Updates")
+                            Text(if (isCheckingUpdate) s.checkingUpdates else s.checkForUpdates)
                         }
                         if (availableUpdate != null) {
                             Button(onClick = {
                                 val url = availableUpdate.apkDownloadUrl ?: availableUpdate.htmlUrl
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             }) {
-                                Text("Download ${availableUpdate.tagName}")
+                                Text(s.downloadTag(availableUpdate.tagName))
                             }
                         }
                     }
@@ -238,10 +272,10 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Security, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("100% Local-Only Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.privacyTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "All location tracking, Haversine distance calculations, and saved favorites stay exclusively on your device. No accounts, no analytics, no proprietary Play Services.",
+                        text = s.privacyBody,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

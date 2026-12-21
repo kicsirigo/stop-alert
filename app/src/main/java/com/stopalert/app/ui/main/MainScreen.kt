@@ -27,9 +27,12 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,6 +63,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +80,7 @@ import com.stopalert.app.ui.favorites.FavoritesSheet
 import com.stopalert.app.ui.map.MapLibreMapView
 import com.stopalert.app.ui.onboarding.PermissionsSheet
 import com.stopalert.app.ui.settings.SettingsScreen
+import com.stopalert.app.ui.theme.LocalAppStrings
 import kotlin.math.roundToInt
 
 @Composable
@@ -85,6 +93,7 @@ fun MainScreen(
     val savedZones by viewModel.savedZones.collectAsStateWithLifecycle()
     val userSettings by viewModel.userSettings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val s = LocalAppStrings.current
 
     LaunchedEffect(Unit) {
         viewModel.refreshAlarmVolumeWarning()
@@ -127,12 +136,28 @@ fun MainScreen(
                 radiusMeters = activeRadius,
                 backupInnerRadiusMeters = armedState?.backupInnerRadiusMeters,
                 userLocation = activeUserLoc,
+                transitStops = uiState.transitStops,
+                showTransitStops = uiState.showTransitStops,
                 isArmed = isArmed,
                 darkTheme = darkTheme,
                 cameraRequest = uiState.cameraRequest,
                 onMapTap = viewModel::onMapTap,
-                onMapCenterChanged = viewModel::onMapCenterChanged
+                onTransitStopTap = viewModel::onSelectTransitStop,
+                onMapViewportChanged = viewModel::onMapViewportChanged
             )
+
+            // Fixed center crosshair when Drop Pin mode is active
+            if (uiState.isPinMode && !isArmed) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = "Pin crosshair",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 36.dp)
+                        .size(44.dp)
+                )
+            }
 
             // Top Floating Search + Status Bar + Update Banner
             Column(
@@ -154,7 +179,7 @@ fun MainScreen(
                             value = uiState.searchQuery,
                             onValueChange = viewModel::onSearchQueryChanged,
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search address, station, or stop…") },
+                            placeholder = { Text(s.searchPlaceholder) },
                             singleLine = true,
                             enabled = !isArmed,
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
@@ -274,13 +299,13 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (armedState.isSnoozed) "SNOOZED • BACKUP ACTIVE" else "TRACKING ARMED",
+                                text = if (armedState.isSnoozed) s.snoozedBackupActive else s.trackingArmed,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = armedState.accuracyMeters?.let { "GPS ±${it.roundToInt()} m" } ?: "Locating…",
+                                text = armedState.accuracyMeters?.let { "GPS ±${it.roundToInt()} m" } ?: s.locating,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -291,7 +316,7 @@ fun MainScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = armedState.distanceMeters?.let { GeoMath.formatDistance(it) } ?: "Waiting for fix…",
+                                text = armedState.distanceMeters?.let { GeoMath.formatDistance(it) } ?: s.waitingForFix,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -317,8 +342,8 @@ fun MainScreen(
                                 )
                                 Text(
                                     text = buildString {
-                                        if (armedState.gpsStaleWarning) append("GPS signal lost (>3 min). ")
-                                        if (armedState.lowBatteryWarning) append("Low battery warning.")
+                                        if (armedState.gpsStaleWarning) append(s.gpsSignalLostWarning)
+                                        if (armedState.lowBatteryWarning) append(s.lowBatteryWarning)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
@@ -344,7 +369,7 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "New release ${update.tagName} available",
+                            text = s.newReleaseAvailable(update.tagName),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
@@ -353,7 +378,7 @@ fun MainScreen(
                             val url = update.apkDownloadUrl ?: update.htmlUrl
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         }) {
-                            Text("Download")
+                            Text(s.download)
                         }
                         IconButton(onClick = viewModel::dismissUpdateBanner, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
@@ -363,24 +388,81 @@ fun MainScreen(
             }
         }
 
-        // Bottom-anchored thumb-zone container: My Location FAB directly above bottom panel
+        // Bottom-anchored thumb-zone container: Pin / Stops / My Location directly above bottom panel
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 12.dp, bottom = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
             ) {
-                SmallFloatingActionButton(
-                    onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                if (uiState.isPinMode && !isArmed) {
+                    Button(
+                        onClick = viewModel::confirmCenterPin,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(s.setPinHere, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
+                    SmallFloatingActionButton(
+                        onClick = viewModel::toggleTransitStops,
+                        containerColor = if (uiState.showTransitStops) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        contentColor = if (uiState.showTransitStops) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    ) {
+                        if (uiState.isLoadingStops) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.DirectionsBus, contentDescription = "Toggle HU Transit Stops")
+                        }
+                    }
+
+                    if (!isArmed) {
+                        SmallFloatingActionButton(
+                            onClick = viewModel::togglePinMode,
+                            containerColor = if (uiState.isPinMode) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            contentColor = if (uiState.isPinMode) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        ) {
+                            Icon(Icons.Filled.PushPin, contentDescription = "Drop Pin Mode")
+                        }
+                    }
+
+                    SmallFloatingActionButton(
+                        onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ) {
+                        Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
+                    }
                 }
             }
 
@@ -405,8 +487,13 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val destTitle = when {
+                            uiState.selectedDestination == null -> s.tapOrSearchDestination
+                            uiState.destinationName == "Pinned Destination" -> s.pinnedDestination
+                            else -> uiState.destinationName
+                        }
                         Text(
-                            text = uiState.destinationName,
+                            text = destTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -423,6 +510,13 @@ fun MainScreen(
                         }
                     }
                     if (uiState.selectedDestination != null && !isArmed) {
+                        IconButton(onClick = { viewModel.setShowRenamePinDialog(true) }) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Rename destination",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = viewModel::toggleCurrentDestinationFavorite) {
                             Icon(
                                 imageVector = if (uiState.isCurrentDestinationFavorite) {
@@ -482,7 +576,13 @@ fun MainScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = mode.shortLabel,
+                                    text = when (mode) {
+                                        TransportMode.CAR -> s.modeCar
+                                        TransportMode.TRAIN -> s.modeTrain
+                                        TransportMode.BUS -> s.modeBus
+                                        TransportMode.TRAM_METRO -> s.modeTram
+                                        TransportMode.BIKE_WALK -> s.modeWalk
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -501,7 +601,7 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Alert Radius",
+                            text = s.alertRadius,
                             style = MaterialTheme.typography.labelLarge
                         )
                         Text(
@@ -526,7 +626,7 @@ fun MainScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Vibration only (quiet commute)",
+                        text = s.vibrationOnly,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Switch(
@@ -558,7 +658,7 @@ fun MainScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Alarm volume is set to 0. Raise it or enable vibration-only.",
+                                text = s.alarmVolumeZeroWarning,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
@@ -566,7 +666,7 @@ fun MainScreen(
                             TextButton(onClick = {
                                 context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
                             }) {
-                                Text("Sound")
+                                Text(s.soundButton)
                             }
                         }
                     }
@@ -581,7 +681,7 @@ fun MainScreen(
                         onClick = viewModel::triggerTestAlarm,
                         modifier = Modifier.height(50.dp)
                     ) {
-                        Text("Test")
+                        Text(s.testButton)
                     }
 
                     if (isArmed) {
@@ -596,7 +696,7 @@ fun MainScreen(
                         ) {
                             Icon(Icons.Filled.NotificationsOff, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Stop Tracking", fontWeight = FontWeight.Bold)
+                            Text(s.stopTracking, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Button(
@@ -608,7 +708,7 @@ fun MainScreen(
                         ) {
                             Icon(Icons.Filled.NotificationsActive, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Arm Alarm", fontWeight = FontWeight.Bold)
+                            Text(s.armAlarm, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -633,6 +733,32 @@ fun MainScreen(
         PermissionsSheet(
             onDismiss = { viewModel.setShowPermissions(false) },
             onLocationGranted = { viewModel.refreshLastKnownLocation(moveCamera = true) }
+        )
+    }
+
+    if (uiState.showRenamePinDialog) {
+        var nameInput by remember(uiState.destinationName) { mutableStateOf(uiState.destinationName) }
+        AlertDialog(
+            onDismissRequest = { viewModel.setShowRenamePinDialog(false) },
+            title = { Text(s.renamePinTitle) },
+            text = {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    placeholder = { Text(s.renamePinPlaceholder) }
+                )
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.renameDestination(nameInput) }) {
+                    Text(s.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.setShowRenamePinDialog(false) }) {
+                    Text(s.cancel)
+                }
+            }
         )
     }
 }

@@ -35,6 +35,37 @@ class GitHubUpdateCheckerTest {
     }
 
     @Test
+    fun prefersReleaseApkOverDebugApkListedFirst() {
+        val sample = """
+            {
+              "tag_name": "v1.0.4",
+              "html_url": "https://github.com/example/stop-alert/releases/tag/v1.0.4",
+              "body": "Bug fixes.",
+              "assets": [
+                {
+                  "name": "stop-alert-v1.0.4-debug.apk",
+                  "browser_download_url": "https://example.com/stop-alert-v1.0.4-debug.apk"
+                },
+                {
+                  "name": "stop-alert-v1.0.4.debug.apk",
+                  "browser_download_url": "https://example.com/stop-alert-v1.0.4.debug.apk"
+                },
+                {
+                  "name": "stop-alert-v1.0.4.apk",
+                  "browser_download_url": "https://example.com/stop-alert-v1.0.4.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val checker = GitHubUpdateChecker("example", "stop-alert", "1.0.3")
+        val update = checker.parseReleaseIfNewer(sample)
+
+        assertNotNull(update)
+        assertEquals("https://example.com/stop-alert-v1.0.4.apk", update!!.apkDownloadUrl)
+    }
+
+    @Test
     fun returnsNullWhenAlreadyUpToDate() {
         val sample = """
             {

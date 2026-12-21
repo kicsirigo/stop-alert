@@ -14,12 +14,15 @@ import com.stopalert.app.BuildConfig
 import com.stopalert.app.data.local.SavedZoneEntity
 import com.stopalert.app.data.local.StopAlertDatabase
 import com.stopalert.app.data.network.GitHubUpdateChecker
+import com.stopalert.app.data.network.HungaryTransitStopsApi
 import com.stopalert.app.data.network.PhotonGeocoder
 import com.stopalert.app.data.network.ReleaseUpdate
 import com.stopalert.app.data.network.SearchPlace
+import com.stopalert.app.data.network.TransitStop
 import com.stopalert.app.data.prefs.AppPreferences
 import com.stopalert.app.data.prefs.AppThemeMode
 import com.stopalert.app.data.prefs.UserSettings
+import com.stopalert.app.domain.CoordinateParser
 import com.stopalert.app.domain.GeoPoint
 import com.stopalert.app.domain.TransportMode
 import com.stopalert.app.service.ActiveTarget
@@ -28,6 +31,7 @@ import com.stopalert.app.service.LocationTrackingService
 import com.stopalert.app.service.TrackingState
 import com.stopalert.app.service.TrackingStateHolder
 import com.stopalert.app.ui.map.CameraMoveRequest
+import com.stopalert.app.ui.map.MapViewport
 import com.stopalert.app.ui.map.OPENFREEMAP_DARK_STYLE
 import com.stopalert.app.ui.map.OPENFREEMAP_LIBERTY_STYLE
 import com.stopalert.app.ui.map.OfflineRegionManager
@@ -60,6 +64,11 @@ data class MainUiState(
     val availableUpdate: ReleaseUpdate? = null,
     val updateCheckMessage: String? = null,
     val isCheckingUpdate: Boolean = false,
+    val transitStops: List<TransitStop> = emptyList(),
+    val showTransitStops: Boolean = true,
+    val isLoadingStops: Boolean = false,
+    val isPinMode: Boolean = false,
+    val showRenamePinDialog: Boolean = false,
     val showFavoritesSheet: Boolean = false,
     val showSettingsScreen: Boolean = false,
     val showPermissionsSheet: Boolean = false
@@ -72,6 +81,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val savedZoneDao = database.savedZoneDao()
     val preferences = AppPreferences(appContext)
     private val geocoder = PhotonGeocoder()
+    private val transitStopsApi = HungaryTransitStopsApi()
     private val offlineRegionManager = OfflineRegionManager(appContext)
     private val updateChecker = GitHubUpdateChecker(
         owner = BuildConfig.GITHUB_OWNER,
@@ -91,6 +101,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
     private var searchJob: Job? = null
+    private var stopsJob: Job? = null
+    private var lastViewport: MapViewport? = null
 
     init {
         refreshAlarmVolumeWarning()
@@ -150,6 +162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onMapTap(point: GeoPoint) {
         if (trackingState.value !is TrackingState.Idle) return
+        if (_uiState.value.isPinMode) return
         val formatted = String.format("%.4f, %.4f", point.latitude, point.longitude)
         _uiState.update {
             it.copy(
@@ -162,13 +175,126 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         checkIfFavorite(point)
     }
 
-    fun onMapCenterChanged(center: GeoPoint) {
-        _uiState.update { it.copy(mapCenter = center) }
+    fun onSelectTransitStop(stop: TransitStop) {
+        if (trackingState.value !is TrackingState.Idle) return
+        val point = GeoPoint(stop.latitude, stop.longitude)
+        val mode = stop.type.suggestedMode
+        _uiState.update {
+            it.copy(
+                selectedDestination = point,
+                destinationName = stop.name,
+                destinationSubtitle = "${stop.type.displayLabel} • ${String.format("%.4f, %.4f", stop.latitude, stop.longitude)}",
+                selectedTransportMode = mode,
+                radiusMeters = mode.defaultRadiusMeters,
+                isPinMode = false,
+                searchResults = emptyList()
+            )
+        }
+        checkIfFavorite(point)
+    }
+
+    fun onMapViewportChanged(viewport: MapViewport) {
+        lastViewport = viewport
+        _uiState.update { it.copy(mapCenter = viewport.center) }
+        if (_uiState.value.showTransitStops) {
+            fetchStopsForViewport(viewport)
+        }
+    }
+
+    fun toggleTransitStops() {
+        val next = !_uiState.value.showTransitStops
+        _uiState.update {
+            it.copy(
+                showTransitStops = next,
+                transitStops = if (next) it.transitStops else emptyList()
+            )
+        }
+        if (next) {
+            lastViewport?.let { fetchStopsForViewport(it) }
+        }
+    }
+
+    private fun fetchStopsForViewport(viewport: MapViewport) {
+        stopsJob?.cancel()
+        if (viewport.zoom < 12.8) {
+            _uiState.update { it.copy(transitStops = emptyList(), isLoadingStops = false) }
+            return
+        }
+        stopsJob = viewModelScope.launch {
+            delay(450L)
+            _uiState.update { it.copy(isLoadingStops = true) }
+            transitStopsApi.fetchStopsInViewport(
+                south = viewport.south,
+                west = viewport.west,
+                north = viewport.north,
+                east = viewport.east
+            ).onSuccess { stops ->
+                _uiState.update { it.copy(transitStops = stops, isLoadingStops = false) }
+            }.onFailure {
+                _uiState.update { it.copy(isLoadingStops = false) }
+            }
+        }
+    }
+
+    fun togglePinMode() {
+        if (trackingState.value !is TrackingState.Idle) return
+        _uiState.update { it.copy(isPinMode = !it.isPinMode) }
+    }
+
+    fun confirmCenterPin() {
+        val center = _uiState.value.mapCenter ?: _uiState.value.userLocation ?: return
+        val formatted = String.format("%.4f, %.4f", center.latitude, center.longitude)
+        _uiState.update {
+            it.copy(
+                selectedDestination = center,
+                destinationName = "Pinned Destination",
+                destinationSubtitle = formatted,
+                isPinMode = false,
+                showRenamePinDialog = true,
+                searchResults = emptyList()
+            )
+        }
+        checkIfFavorite(center)
+    }
+
+    fun setShowRenamePinDialog(show: Boolean) {
+        _uiState.update { it.copy(showRenamePinDialog = show) }
+    }
+
+    fun renameDestination(newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isNotEmpty()) {
+            _uiState.update { it.copy(destinationName = trimmed, showRenamePinDialog = false) }
+        } else {
+            _uiState.update { it.copy(showRenamePinDialog = false) }
+        }
     }
 
     fun onSearchQueryChanged(query: String) {
         _uiState.update { it.copy(searchQuery = query, searchError = null) }
         searchJob?.cancel()
+
+        // Instant coordinate / Google Maps URL pinning (works offline!)
+        val parsedCoord = CoordinateParser.parseLatLon(query)
+        if (parsedCoord != null) {
+            val formatted = String.format("%.5f, %.5f", parsedCoord.latitude, parsedCoord.longitude)
+            _uiState.update {
+                it.copy(
+                    searchResults = listOf(
+                        SearchPlace(
+                            name = "Pin: $formatted",
+                            subtitle = "Koordináta kijelölése a térképen",
+                            latitude = parsedCoord.latitude,
+                            longitude = parsedCoord.longitude
+                        )
+                    ),
+                    isSearching = false,
+                    searchError = null
+                )
+            }
+            return
+        }
+
         if (query.trim().length < 2) {
             _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
             return
@@ -177,7 +303,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay(350L)
             _uiState.update { it.copy(isSearching = true) }
             val bias = _uiState.value.userLocation ?: _uiState.value.mapCenter
-            val result = geocoder.search(query, biasLat = bias?.latitude, biasLon = bias?.longitude)
+            val result = geocoder.search(
+                query,
+                biasLat = bias?.latitude,
+                biasLon = bias?.longitude,
+                hungaryOnly = true
+            )
             result.onSuccess { places ->
                 _uiState.update {
                     it.copy(searchResults = places, isSearching = false, searchError = null)
