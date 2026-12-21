@@ -68,6 +68,7 @@ data class MainUiState(
     val updateCheckMessage: String? = null,
     val isCheckingUpdate: Boolean = false,
     val transitStops: List<TransitStop> = emptyList(),
+    val transitLinesGeoJson: String? = null,
     val showTransitStops: Boolean = true,
     val isLoadingStops: Boolean = false,
     val isPinMode: Boolean = false,
@@ -127,6 +128,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         checkForUpdates(manual = false)
+
+        viewModelScope.launch {
+            val linesJson = transitRepository.loadTransitLinesGeoJson()
+            if (linesJson != null) {
+                _uiState.update { it.copy(transitLinesGeoJson = linesJson) }
+            }
+        }
     }
 
     fun refreshAlarmVolumeWarning() {

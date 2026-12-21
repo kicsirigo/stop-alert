@@ -31,7 +31,7 @@ class StopAlertRegressionTest {
 
         assertNotNull("Expected bundled asset ${HungaryTransitRepository.ASSET_NAME} to exist", assetFile)
 
-        val repo = HungaryTransitRepository { FileInputStream(assetFile!!) }
+        val repo = HungaryTransitRepository(openAssetStream = { FileInputStream(assetFile!!) })
 
         // Budapest viewport
         val bpStops = repo.getStopsInViewport(47.48, 19.04, 47.51, 19.09, maxCount = 500)
@@ -62,6 +62,32 @@ class StopAlertRegressionTest {
         val keletiRail = repo.getStopsInViewport(47.498, 19.080, 47.503, 19.088)
             .filter { it.type == com.stopalert.app.data.network.TransitStopType.RAIL }
         assertTrue("Expected merged Keleti rail station (<= 2), found ${keletiRail.size}", keletiRail.size <= 2)
+
+        // Merged Metro & official colors check
+        val deakMetro = repo.getStopsInViewport(47.495, 19.051, 47.501, 19.059)
+            .filter { it.type == com.stopalert.app.data.network.TransitStopType.METRO }
+        assertTrue("Expected Deák Ferenc tér Metro to be merged (<= 2), found ${deakMetro.size}", deakMetro.size in 1..2)
+        assertTrue(
+            "Expected official Metro hex color on Metro stop",
+            deakMetro.all { it.colorHex in setOf("#FFD800", "#E41F18", "#005CA5", "#4CA22F") }
+        )
+
+        // Metro/HÉV lines GeoJSON asset check
+        val linesFile = listOf(
+            File("src/main/assets/${HungaryTransitRepository.LINES_ASSET_NAME}"),
+            File("app/src/main/assets/${HungaryTransitRepository.LINES_ASSET_NAME}")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected ${HungaryTransitRepository.LINES_ASSET_NAME} to exist", linesFile)
+
+        val repoWithLines = HungaryTransitRepository(
+            openAssetStream = { FileInputStream(assetFile!!) },
+            openLinesStream = { FileInputStream(linesFile!!) }
+        )
+        val linesJson = repoWithLines.loadTransitLinesGeoJson()
+        assertNotNull("Expected Metro/HÉV lines GeoJSON to load", linesJson)
+        for (line in listOf("M1", "M2", "M3", "M4", "H5", "H6", "H7", "H8")) {
+            assertTrue("Expected line $line in hu_transit_lines.bin", linesJson!!.contains("\"line\":\"$line\""))
+        }
     }
 
     @Test

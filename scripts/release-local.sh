@@ -54,6 +54,10 @@ if ! unzip -Z1 "$OUT_RELEASE" "assets/hu_transit_stops.bin" >/dev/null 2>&1; the
   echo "ERROR: assets/hu_transit_stops.bin missing from release APK!"
   exit 1
 fi
+if ! unzip -Z1 "$OUT_RELEASE" "assets/hu_transit_lines.bin" >/dev/null 2>&1; then
+  echo "ERROR: assets/hu_transit_lines.bin missing from release APK!"
+  exit 1
+fi
 
 APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
 if [ -n "$APKSIGNER" ]; then

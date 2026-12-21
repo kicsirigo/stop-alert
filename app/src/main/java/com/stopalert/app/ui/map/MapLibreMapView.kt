@@ -45,6 +45,7 @@ const val OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 
 private const val SOURCE_ZONE = "stop-alert-zone-source"
 private const val SOURCE_BACKUP_ZONE = "stop-alert-backup-zone-source"
+private const val SOURCE_TRANSIT_LINES = "stop-alert-transit-lines-source"
 private const val SOURCE_TRANSIT_STOPS = "stop-alert-transit-stops-source"
 private const val SOURCE_TARGET_PIN = "stop-alert-target-pin-source"
 private const val SOURCE_USER_LOC = "stop-alert-user-loc-source"
@@ -52,6 +53,7 @@ private const val SOURCE_USER_LOC = "stop-alert-user-loc-source"
 private const val LAYER_ZONE_FILL = "stop-alert-zone-fill"
 private const val LAYER_ZONE_STROKE = "stop-alert-zone-stroke"
 private const val LAYER_BACKUP_STROKE = "stop-alert-backup-stroke"
+private const val LAYER_TRANSIT_LINES = "stop-alert-transit-lines"
 private const val LAYER_TRANSIT_STOPS_CIRCLE = "stop-alert-transit-stops-circle"
 private const val LAYER_TRANSIT_STOPS_LABEL = "stop-alert-transit-stops-label"
 private const val LAYER_TARGET_HALO = "stop-alert-target-halo"
@@ -82,6 +84,7 @@ fun MapLibreMapView(
     backupInnerRadiusMeters: Double?,
     userLocation: GeoPoint?,
     transitStops: List<TransitStop>,
+    transitLinesGeoJson: String?,
     showTransitStops: Boolean,
     isArmed: Boolean,
     darkTheme: Boolean,
@@ -255,6 +258,18 @@ fun MapLibreMapView(
         }
     }
 
+    // Update Metro & HÉV highlight line routes
+    LaunchedEffect(styleReady, transitLinesGeoJson, showTransitStops) {
+        val style = mapLibreMap?.style ?: return@LaunchedEffect
+        if (!styleReady || !style.isFullyLoaded) return@LaunchedEffect
+        val lineSource = style.getSourceAs<GeoJsonSource>(SOURCE_TRANSIT_LINES)
+        if (!showTransitStops || transitLinesGeoJson.isNullOrBlank()) {
+            lineSource?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+        } else {
+            lineSource?.setGeoJson(transitLinesGeoJson)
+        }
+    }
+
     // Update Hungarian public transit stops GeoJSON layer
     LaunchedEffect(styleReady, transitStops, showTransitStops) {
         val style = mapLibreMap?.style ?: return@LaunchedEffect
@@ -268,7 +283,15 @@ fun MapLibreMapView(
             val f = Feature.fromGeometry(Point.fromLngLat(stop.longitude, stop.latitude))
             f.addNumberProperty("stop_id", stop.id)
             f.addStringProperty("name", stop.name)
-            f.addStringProperty("color", stop.type.hexColor)
+            f.addStringProperty("color", stop.colorHex)
+            f.addNumberProperty(
+                "radius",
+                when (stop.type) {
+                    TransitStopType.METRO, TransitStopType.HEV -> 7.5
+                    TransitStopType.RAIL -> 7.0
+                    else -> 6.0
+                }
+            )
             f
         }
         stopSource?.setGeoJson(FeatureCollection.fromFeatures(features))
@@ -394,6 +417,9 @@ private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
     if (style.getSource(SOURCE_BACKUP_ZONE) == null) {
         style.addSource(GeoJsonSource(SOURCE_BACKUP_ZONE, empty))
     }
+    if (style.getSource(SOURCE_TRANSIT_LINES) == null) {
+        style.addSource(GeoJsonSource(SOURCE_TRANSIT_LINES, empty))
+    }
     if (style.getSource(SOURCE_TRANSIT_STOPS) == null) {
         style.addSource(GeoJsonSource(SOURCE_TRANSIT_STOPS, empty))
     }
@@ -429,15 +455,26 @@ private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
             )
         )
     }
+    if (style.getLayer(LAYER_TRANSIT_LINES) == null) {
+        style.addLayer(
+            LineLayer(LAYER_TRANSIT_LINES, SOURCE_TRANSIT_LINES).withProperties(
+                PropertyFactory.lineColor(Expression.get("color")),
+                PropertyFactory.lineWidth(3.6f),
+                PropertyFactory.lineOpacity(0.9f),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round")
+            )
+        )
+    }
     if (style.getLayer(LAYER_TRANSIT_STOPS_CIRCLE) == null) {
         style.addLayer(
             CircleLayer(LAYER_TRANSIT_STOPS_CIRCLE, SOURCE_TRANSIT_STOPS).withProperties(
-                PropertyFactory.circleRadius(6.5f),
+                PropertyFactory.circleRadius(Expression.get("radius")),
                 PropertyFactory.circleColor(Expression.get("color")),
                 PropertyFactory.circleStrokeColor(
-                    Color.parseColor(if (darkTheme) "#0F172A" else "#FFFFFF")
+                    Color.parseColor(if (darkTheme) "#0F172A" else "#F8FAFC")
                 ),
-                PropertyFactory.circleStrokeWidth(1.6f)
+                PropertyFactory.circleStrokeWidth(1.8f)
             )
         )
     }

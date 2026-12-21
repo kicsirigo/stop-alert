@@ -18,9 +18,10 @@ enum class TransitStopType(
     val hexColor: String
 ) {
     BUS("Buszmegálló", TransportMode.BUS, "#38BDF8"),
-    RAIL("Vasút / HÉV", TransportMode.TRAIN, "#F97316"),
+    RAIL("Vasútállomás", TransportMode.TRAIN, "#F97316"),
+    HEV("HÉV megálló", TransportMode.TRAM_METRO, "#821066"),
     TRAM("Villamosmegálló", TransportMode.TRAM_METRO, "#FACC15"),
-    METRO("Metróállomás", TransportMode.TRAM_METRO, "#22D3EE"),
+    METRO("Metróállomás", TransportMode.TRAM_METRO, "#005CA5"),
     TROLLEY("Trolimegálló", TransportMode.BUS, "#FB7185")
 }
 
@@ -35,7 +36,8 @@ data class TransitStop(
     val type: TransitStopType,
     val latitude: Double,
     val longitude: Double,
-    val routes: List<StopRoute> = emptyList()
+    val routes: List<StopRoute> = emptyList(),
+    val colorHex: String = type.hexColor
 )
 
 @Serializable

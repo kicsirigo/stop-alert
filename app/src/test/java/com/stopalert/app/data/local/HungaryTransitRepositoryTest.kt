@@ -27,7 +27,7 @@ class HungaryTransitRepositoryTest {
     @Test
     fun queriesStopsInsideViewportInstantly() = runTest {
         val bytes = gzipBytes(sampleTsv)
-        val repo = HungaryTransitRepository { ByteArrayInputStream(bytes) }
+        val repo = HungaryTransitRepository(openAssetStream = { ByteArrayInputStream(bytes) })
 
         val budapest = repo.getStopsInViewport(47.45, 19.00, 47.55, 19.15)
         assertEquals(2, budapest.size)
@@ -46,7 +46,7 @@ class HungaryTransitRepositoryTest {
     @Test
     fun accentInsensitiveHungarianSearchWorksOffline() = runTest {
         val bytes = gzipBytes(sampleTsv)
-        val repo = HungaryTransitRepository { ByteArrayInputStream(bytes) }
+        val repo = HungaryTransitRepository(openAssetStream = { ByteArrayInputStream(bytes) })
 
         val res1 = repo.searchStops("kalvin")
         assertEquals(1, res1.size)

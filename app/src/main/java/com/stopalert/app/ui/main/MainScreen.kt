@@ -138,6 +138,7 @@ fun MainScreen(
                 backupInnerRadiusMeters = armedState?.backupInnerRadiusMeters,
                 userLocation = activeUserLoc,
                 transitStops = uiState.transitStops,
+                transitLinesGeoJson = uiState.transitLinesGeoJson,
                 showTransitStops = uiState.showTransitStops,
                 isArmed = isArmed,
                 darkTheme = darkTheme,

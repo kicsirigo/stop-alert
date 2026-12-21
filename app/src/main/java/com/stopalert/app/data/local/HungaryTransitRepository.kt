@@ -24,11 +24,13 @@ import kotlin.math.floor
  * loaded lazily from bundled `assets/hu_transit_stops.tsv.gz`.
  */
 class HungaryTransitRepository(
-    private val openAssetStream: () -> InputStream
+    private val openAssetStream: () -> InputStream,
+    private val openLinesStream: (() -> InputStream)? = null
 ) {
-    constructor(context: Context) : this({
-        context.applicationContext.assets.open(ASSET_NAME)
-    })
+    constructor(context: Context) : this(
+        openAssetStream = { context.applicationContext.assets.open(ASSET_NAME) },
+        openLinesStream = { context.applicationContext.assets.open(LINES_ASSET_NAME) }
+    )
 
     private data class IndexedStop(
         val stop: TransitStop,
@@ -42,6 +44,25 @@ class HungaryTransitRepository(
 
     @Volatile
     private var spatialGrid: Map<Long, List<TransitStop>>? = null
+
+    @Volatile
+    private var cachedLinesGeoJson: String? = null
+
+    suspend fun loadTransitLinesGeoJson(): String? {
+        cachedLinesGeoJson?.let { return it }
+        val opener = openLinesStream ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                opener().use { raw ->
+                    GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            }.onSuccess { text ->
+                cachedLinesGeoJson = text
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to load offline Metro/HÉV lines asset", err)
+            }.getOrNull()
+        }
+    }
 
     private suspend fun ensureLoaded() {
         if (allStops != null) return
@@ -187,11 +208,17 @@ class HungaryTransitRepository(
                 val t3 = if (t2 >= 0) line.indexOf('\t', t2 + 1) else -1
                 if (t1 > 0 && t2 > t1 && t3 > t2 && t3 + 1 < line.length) {
                     val t4 = line.indexOf('\t', t3 + 1)
+                    val t5 = if (t4 > t3) line.indexOf('\t', t4 + 1) else -1
                     val lat = line.substring(0, t1).toDoubleOrNull()
                     val lon = line.substring(t1 + 1, t2).toDoubleOrNull()
                     val type = parseTypeCode(line.substring(t2 + 1, t3))
                     val name = if (t4 > t3) line.substring(t3 + 1, t4) else line.substring(t3 + 1)
-                    val routesRaw = if (t4 > t3 && t4 + 1 < line.length) line.substring(t4 + 1) else ""
+                    val routesRaw = when {
+                        t4 > t3 && t5 > t4 -> line.substring(t4 + 1, t5)
+                        t4 > t3 && t4 + 1 < line.length -> line.substring(t4 + 1)
+                        else -> ""
+                    }
+                    val colorRaw = if (t5 > t4 && t5 + 1 < line.length) line.substring(t5 + 1).trim() else ""
                     if (lat != null && lon != null && type != null && name.isNotBlank()) {
                         result.add(
                             IndexedStop(
@@ -201,7 +228,8 @@ class HungaryTransitRepository(
                                     type = type,
                                     latitude = lat,
                                     longitude = lon,
-                                    routes = parseRoutes(routesRaw)
+                                    routes = parseRoutes(routesRaw),
+                                    colorHex = colorRaw.ifBlank { type.hexColor }
                                 ),
                                 normalizedName = normalizeForSearch(name)
                             )
@@ -233,6 +261,7 @@ class HungaryTransitRepository(
     companion object {
         private const val TAG = "HungaryTransitRepo"
         const val ASSET_NAME = "hu_transit_stops.bin"
+        const val LINES_ASSET_NAME = "hu_transit_lines.bin"
         private const val GRID_SCALE = 20.0 // 0.05 degree cells (~5.5 km)
 
         private fun cellKey(lat: Double, lon: Double): Long {
@@ -245,6 +274,7 @@ class HungaryTransitRepository(
 
         private fun parseTypeCode(code: String): TransitStopType? = when (code) {
             "M" -> TransitStopType.METRO
+            "H" -> TransitStopType.HEV
             "T" -> TransitStopType.TRAM
             "R" -> TransitStopType.RAIL
             "O" -> TransitStopType.TROLLEY
@@ -254,10 +284,11 @@ class HungaryTransitRepository(
 
         private fun priorityRank(type: TransitStopType): Int = when (type) {
             TransitStopType.METRO -> 0
-            TransitStopType.RAIL -> 1
-            TransitStopType.TRAM -> 2
-            TransitStopType.TROLLEY -> 3
-            TransitStopType.BUS -> 4
+            TransitStopType.HEV -> 1
+            TransitStopType.RAIL -> 2
+            TransitStopType.TRAM -> 3
+            TransitStopType.TROLLEY -> 4
+            TransitStopType.BUS -> 5
         }
 
         internal fun normalizeForSearch(input: String): String {
