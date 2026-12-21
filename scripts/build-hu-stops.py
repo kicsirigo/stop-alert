@@ -95,7 +95,7 @@ def main() -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("app/src/main/assets/hu_transit_stops.tsv.gz"),
+        default=Path("app/src/main/assets/hu_transit_stops.bin"),
         help="Output gzipped TSV path",
     )
     args = parser.parse_args()

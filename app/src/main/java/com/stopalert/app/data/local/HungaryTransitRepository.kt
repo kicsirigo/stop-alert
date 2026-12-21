@@ -1,6 +1,7 @@
 package com.stopalert.app.data.local
 
 import android.content.Context
+import android.util.Log
 import com.stopalert.app.data.network.SearchPlace
 import com.stopalert.app.data.network.TransitStop
 import com.stopalert.app.data.network.TransitStopType
@@ -46,18 +47,24 @@ class HungaryTransitRepository(
         loadMutex.withLock {
             if (allStops != null) return
             withContext(Dispatchers.IO) {
-                val loaded = openAssetStream().use { raw ->
-                    GZIPInputStream(raw).use { gz ->
-                        parseTsv(gz)
+                runCatching {
+                    val loaded = openAssetStream().use { raw ->
+                        GZIPInputStream(raw).use { gz ->
+                            parseTsv(gz)
+                        }
                     }
+                    val grid = HashMap<Long, MutableList<TransitStop>>(4096)
+                    for (item in loaded) {
+                        val key = cellKey(item.stop.latitude, item.stop.longitude)
+                        grid.getOrPut(key) { ArrayList(8) }.add(item.stop)
+                    }
+                    spatialGrid = grid
+                    allStops = loaded
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to load offline Hungary transit stops asset", err)
+                    spatialGrid = emptyMap()
+                    allStops = emptyList()
                 }
-                val grid = HashMap<Long, MutableList<TransitStop>>(4096)
-                for (item in loaded) {
-                    val key = cellKey(item.stop.latitude, item.stop.longitude)
-                    grid.getOrPut(key) { ArrayList(8) }.add(item.stop)
-                }
-                spatialGrid = grid
-                allStops = loaded
             }
         }
     }
@@ -193,7 +200,8 @@ class HungaryTransitRepository(
     }
 
     companion object {
-        const val ASSET_NAME = "hu_transit_stops.tsv.gz"
+        private const val TAG = "HungaryTransitRepo"
+        const val ASSET_NAME = "hu_transit_stops.bin"
         private const val GRID_SCALE = 20.0 // 0.05 degree cells (~5.5 km)
 
         private fun cellKey(lat: Double, lon: Double): Long {

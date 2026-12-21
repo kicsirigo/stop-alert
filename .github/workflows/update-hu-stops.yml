@@ -24,16 +24,16 @@ jobs:
         run: pip install --no-cache-dir osmium
 
       - name: Rebuild Hungary transit stops dataset
-        run: python3 scripts/build-hu-stops.py --out app/src/main/assets/hu_transit_stops.tsv.gz
+        run: python3 scripts/build-hu-stops.py --out app/src/main/assets/hu_transit_stops.bin
 
       - name: Commit and push if changed
         run: |
-          if git diff --quiet app/src/main/assets/hu_transit_stops.tsv.gz; then
+          if git diff --quiet app/src/main/assets/hu_transit_stops.bin; then
             echo "No changes in Hungarian transit stops."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/hu_transit_stops.tsv.gz
+          git add app/src/main/assets/hu_transit_stops.bin
           git commit -m "chore(data): update Hungarian transit stops dataset"
           git push

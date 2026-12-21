@@ -50,6 +50,11 @@ OUT_DEBUG="$DIST_DIR/stop-alert-${TAG}.debug.apk"
 cp "$RELEASE_APK" "$OUT_RELEASE"
 cp "$DEBUG_APK" "$OUT_DEBUG"
 
+if ! unzip -l "$OUT_RELEASE" | grep -q "assets/hu_transit_stops.bin"; then
+  echo "ERROR: assets/hu_transit_stops.bin missing from release APK!"
+  exit 1
+fi
+
 APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
 if [ -n "$APKSIGNER" ]; then
   echo "==> Verifying signature on $OUT_RELEASE"
