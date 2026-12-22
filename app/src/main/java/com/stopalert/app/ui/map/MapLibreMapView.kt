@@ -367,6 +367,13 @@ private fun applyDarkThemeTint(style: Style) {
             }
             is LineLayer -> {
                 when {
+                    isFootwayOrPathLayer(id) -> {
+                        layer.minZoom = 16.0f
+                        layer.setProperties(
+                            PropertyFactory.lineColor(Color.parseColor("#334155")),
+                            PropertyFactory.lineOpacity(0.32f)
+                        )
+                    }
                     id.contains("waterway") -> layer.setProperties(
                         PropertyFactory.lineColor(Color.parseColor("#2563EB")),
                         PropertyFactory.lineOpacity(0.55f)
@@ -384,7 +391,7 @@ private fun applyDarkThemeTint(style: Style) {
                         layer.setProperties(PropertyFactory.lineColor(railColor))
                     }
                     id.contains("road") || id.contains("highway") || id.contains("street") ||
-                        id.contains("bridge") || id.contains("tunnel") || id.contains("path") -> {
+                        id.contains("bridge") || id.contains("tunnel") -> {
                         layer.setProperties(PropertyFactory.lineColor(minorRoadColor))
                     }
                 }
@@ -407,6 +414,25 @@ private fun applyLightThemeTint(style: Style) {
     style.getLayerAs<FillLayer>("water")?.setProperties(
         PropertyFactory.fillColor(Color.parseColor("#BFDBFE"))
     )
+    for (layer in style.layers) {
+        if (layer is LineLayer && isFootwayOrPathLayer(layer.id.lowercase())) {
+            layer.minZoom = 16.0f
+            layer.setProperties(
+                PropertyFactory.lineColor(Color.parseColor("#94A3B8")),
+                PropertyFactory.lineOpacity(0.32f)
+            )
+        }
+    }
+}
+
+private fun isFootwayOrPathLayer(layerId: String): Boolean {
+    return layerId.contains("path") ||
+        layerId.contains("footway") ||
+        layerId.contains("pedestrian") ||
+        layerId.contains("steps") ||
+        layerId.contains("cycleway") ||
+        layerId.contains("track") ||
+        layerId.contains("sidewalk")
 }
 
 private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
