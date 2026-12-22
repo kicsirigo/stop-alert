@@ -47,7 +47,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -162,332 +161,371 @@ fun MainScreen(
                 )
             }
 
-            // Top Floating Search + Status Bar + Update Banner
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Search bar
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 6.dp,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Column {
-                        OutlinedTextField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::onSearchQueryChanged,
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(s.searchPlaceholder) },
-                            singleLine = true,
-                            enabled = !isArmed,
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
-                            trailingIcon = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (uiState.isSearching) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier
-                                                .size(18.dp)
-                                                .padding(end = 4.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = viewModel::clearSearch,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(Icons.Filled.Close, contentDescription = "Clear")
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { viewModel.setShowFavorites(true) },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Bookmarks, contentDescription = "Favorites & Recents")
-                                    }
-                                    IconButton(
-                                        onClick = { viewModel.setShowSettings(true) },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                                    }
-                                }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        )
-
-                    AnimatedVisibility(visible = uiState.searchResults.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 4.dp)
-                        ) {
-                            items(uiState.searchResults) { place ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                Surface(
-                                    onClick = { viewModel.onSelectSearchPlace(place) },
-                                    color = MaterialTheme.colorScheme.surface
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = place.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (place.subtitle.isNotBlank()) {
-                                            Text(
-                                                text = place.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (uiState.searchError != null) {
-                        Text(
-                            text = uiState.searchError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Live Armed Status Bar (Distance, ETA, Accuracy, Safety Warnings)
-            if (armedState != null) {
-                ElevatedCard(
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (armedState.isSnoozed) s.snoozedBackupActive else s.trackingArmed,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = armedState.accuracyMeters?.let { "GPS ±${it.roundToInt()} m" } ?: s.locating,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = armedState.distanceMeters?.let { GeoMath.formatDistance(it) } ?: s.waitingForFix,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = "ETA ${GeoMath.formatEta(armedState.etaSeconds)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-
-                        if (armedState.backupTimerRemainingSeconds != null) {
-                            val rem = armedState.backupTimerRemainingSeconds
-                            val formattedTimer = String.format(java.util.Locale.US, "%d:%02d", rem / 60L, rem % 60L)
-                            Text(
-                                text = s.backupCountdown(formattedTimer),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
-                            )
-                        }
-
-                        if (armedState.gpsStaleWarning || armedState.lowBatteryWarning) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = buildString {
-                                        if (armedState.gpsStaleWarning) append(s.gpsSignalLostWarning)
-                                        if (armedState.lowBatteryWarning) append(s.lowBatteryWarning)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // GitHub Update Banner
-            val update = uiState.availableUpdate
-            if (update != null && !isArmed) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = s.newReleaseAvailable(update.tagName),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = {
-                            val url = update.apkDownloadUrl ?: update.htmlUrl
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }) {
-                            Text(s.download)
-                        }
-                        IconButton(onClick = viewModel::dismissUpdateBanner, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom-anchored thumb-zone container: Pin / Stops / My Location directly above bottom panel
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                if (uiState.isPinMode && !isArmed) {
-                    Button(
-                        onClick = viewModel::confirmCenterPin,
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.setPinHere, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
+            // Top Floating Search + Update Banner (hidden while Armed to maximize map area)
+            if (!isArmed) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.End
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SmallFloatingActionButton(
-                        onClick = viewModel::toggleTransitStops,
-                        containerColor = if (uiState.showTransitStops) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        contentColor = if (uiState.showTransitStops) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    ) {
-                        if (uiState.isLoadingStops) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Filled.DirectionsBus, contentDescription = "Toggle HU Transit Stops")
-                        }
-                    }
-
-                    if (!isArmed) {
-                        SmallFloatingActionButton(
-                            onClick = viewModel::togglePinMode,
-                            containerColor = if (uiState.isPinMode) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            contentColor = if (uiState.isPinMode) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        ) {
-                            Icon(Icons.Filled.PushPin, contentDescription = "Drop Pin Mode")
-                        }
-                    }
-
-                    SmallFloatingActionButton(
-                        onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
-                        containerColor = MaterialTheme.colorScheme.surface,
+                    // Search bar
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        shadowElevation = 6.dp,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                         contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
+                        Column {
+                            OutlinedTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = viewModel::onSearchQueryChanged,
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(s.searchPlaceholder) },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (uiState.isSearching) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .padding(end = 4.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else if (uiState.searchQuery.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = viewModel::clearSearch,
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.setShowFavorites(true) },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Bookmarks, contentDescription = "Favorites & Recents")
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.setShowSettings(true) },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                        }
+                                    }
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                                ),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+
+                            AnimatedVisibility(visible = uiState.searchResults.isNotEmpty()) {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 4.dp)
+                                ) {
+                                    items(uiState.searchResults) { place ->
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                        Surface(
+                                            onClick = { viewModel.onSelectSearchPlace(place) },
+                                            color = MaterialTheme.colorScheme.surface
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            ) {
+                                                Text(
+                                                    text = place.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (place.subtitle.isNotBlank()) {
+                                                    Text(
+                                                        text = place.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (uiState.searchError != null) {
+                                Text(
+                                    text = uiState.searchError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // GitHub Update Banner
+                    val update = uiState.availableUpdate
+                    if (update != null) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = s.newReleaseAvailable(update.tagName),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = {
+                                    val url = update.apkDownloadUrl ?: update.htmlUrl
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }) {
+                                    Text(s.download)
+                                }
+                                IconButton(onClick = viewModel::dismissUpdateBanner, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // Bottom Control Panel
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                shadowElevation = 12.dp,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-                contentColor = MaterialTheme.colorScheme.onSurface
+            // Bottom-anchored thumb-zone container
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    if (uiState.isPinMode && !isArmed) {
+                        Button(
+                            onClick = viewModel::confirmCenterPin,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(s.setPinHere, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        if (!isArmed) {
+                            SmallFloatingActionButton(
+                                onClick = viewModel::toggleTransitStops,
+                                containerColor = if (uiState.showTransitStops) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                contentColor = if (uiState.showTransitStops) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            ) {
+                                if (uiState.isLoadingStops) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Filled.DirectionsBus, contentDescription = "Toggle HU Transit Stops")
+                                }
+                            }
+
+                            SmallFloatingActionButton(
+                                onClick = viewModel::togglePinMode,
+                                containerColor = if (uiState.isPinMode) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                contentColor = if (uiState.isPinMode) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            ) {
+                                Icon(Icons.Filled.PushPin, contentDescription = "Drop Pin Mode")
+                            }
+                        }
+
+                        SmallFloatingActionButton(
+                            onClick = { viewModel.refreshLastKnownLocation(moveCamera = true) },
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ) {
+                            Icon(Icons.Filled.MyLocation, contentDescription = "My Location")
+                        }
+                    }
+                }
+
+                // Bottom Control Panel (compact Trip Card when Armed; full setup panel when Idle)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    shadowElevation = 12.dp,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    if (armedState != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Status pill + GPS accuracy
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ) {
+                                    Text(
+                                        text = if (armedState.isSnoozed) s.snoozedBackupActive else s.trackingArmed,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = armedState.accuracyMeters?.let { "GPS ±${it.roundToInt()} m" } ?: s.locating,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            // Destination + Live Distance / ETA
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = armedState.target.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append(GeoMath.formatDistance(armedState.target.radiusMeters))
+                                            if (armedState.target.vibrationOnly) {
+                                                append(" • ")
+                                                append(s.vibrateOnlyShort)
+                                            }
+                                            if (armedState.backupTimerRemainingSeconds != null) {
+                                                val rem = armedState.backupTimerRemainingSeconds
+                                                val formattedTimer = String.format(
+                                                    java.util.Locale.US,
+                                                    "%d:%02d",
+                                                    rem / 60L,
+                                                    rem % 60L
+                                                )
+                                                append(" • ")
+                                                append(formattedTimer)
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = armedState.distanceMeters?.let { GeoMath.formatDistance(it) } ?: s.waitingForFix,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "ETA ${GeoMath.formatEta(armedState.etaSeconds)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (armedState.gpsStaleWarning || armedState.lowBatteryWarning) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            if (armedState.gpsStaleWarning) append(s.gpsSignalLostWarning)
+                                            if (armedState.lowBatteryWarning) append(s.lowBatteryWarning)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = viewModel::disarmAlarm,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error
+                                )
+                            ) {
+                                Icon(Icons.Filled.NotificationsOff, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(s.stopTracking, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -815,6 +853,7 @@ fun MainScreen(
                         }
                     }
                 }
+            }
             }
         }
         }
