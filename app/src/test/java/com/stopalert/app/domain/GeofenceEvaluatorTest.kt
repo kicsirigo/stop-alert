@@ -147,4 +147,55 @@ class GeofenceEvaluatorTest {
         assertTrue(farInterval > nearInterval)
         assertEquals(1_500L, nearInterval)
     }
+
+    @Test
+    fun metroModeAcceptsUndergroundNetworkFixesUpTo450m() {
+        val evaluator = GeofenceEvaluator(
+            baseConfig(radiusMeters = 500.0, mode = TransportMode.TRAM_METRO),
+            startTimeMs = 0L
+        )
+        val underground1 = evaluator.evaluate(
+            LocationSample(targetLat, targetLon, accuracyMeters = 320f, speedMps = null, timestampMs = 1_000L)
+        )
+        assertTrue(underground1.accepted)
+        assertEquals(GeofenceAction.None, underground1.action)
+
+        val underground2 = evaluator.evaluate(
+            LocationSample(targetLat, targetLon, accuracyMeters = 350f, speedMps = null, timestampMs = 3_000L)
+        )
+        assertEquals(GeofenceAction.TriggerAlarm(TriggerReason.ENTERED_ZONE), underground2.action)
+    }
+
+    @Test
+    fun backupTimerFiresWhenExpiredUnderground() {
+        val evaluator = GeofenceEvaluator(
+            baseConfig(mode = TransportMode.TRAM_METRO).copy(backupTimerMs = 600_000L),
+            startTimeMs = 0L
+        )
+        assertEquals(GeofenceAction.None, evaluator.checkBackupTimer(599_999L))
+        assertEquals(1L, evaluator.remainingBackupTimerSeconds(599_500L))
+        assertEquals(
+            GeofenceAction.TriggerAlarm(TriggerReason.BACKUP_TIMER),
+            evaluator.checkBackupTimer(600_000L)
+        )
+    }
+
+    @Test
+    fun closingSpeedEtaStaysStableAcrossShortStopAndClearsWhenMovingAway() {
+        val evaluator = GeofenceEvaluator(baseConfig(radiusMeters = 500.0), startTimeMs = 0L)
+        // Start ~3.33 km north (0.030 deg), move south at ~10 m/s over 30s
+        evaluator.evaluate(LocationSample(targetLat + 0.030, targetLon, 15f, 10f, 0L))
+        evaluator.evaluate(LocationSample(targetLat + 0.0285, targetLon, 15f, 10f, 15_000L))
+        val moving = evaluator.evaluate(LocationSample(targetLat + 0.027, targetLon, 15f, 10f, 30_000L))
+        assertTrue("Expected realistic ETA ~200-350s, got ${moving.etaSeconds}", moving.etaSeconds in 150L..360L)
+
+        // Pause at red light for 20s (speed = 0): ETA should NOT explode to 3000s or null
+        val stopped = evaluator.evaluate(LocationSample(targetLat + 0.027, targetLon, 15f, 0f, 50_000L))
+        assertTrue("Expected stable ETA during 20s stop, got ${stopped.etaSeconds}", stopped.etaSeconds in 150L..420L)
+
+        // Move steadily away from target -> ETA becomes null
+        evaluator.evaluate(LocationSample(targetLat + 0.032, targetLon, 15f, 10f, 80_000L))
+        val away = evaluator.evaluate(LocationSample(targetLat + 0.038, targetLon, 15f, 10f, 110_000L))
+        assertEquals(null, away.etaSeconds)
+    }
 }

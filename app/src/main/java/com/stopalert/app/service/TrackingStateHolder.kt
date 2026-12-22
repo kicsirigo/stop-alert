@@ -17,7 +17,8 @@ data class ActiveTarget(
     val dynamicSpeedRadiusEnabled: Boolean,
     val snoozeDurationSeconds: Int,
     val backupInnerRadiusMeters: Int,
-    val maxAccuracyMeters: Float
+    val maxAccuracyMeters: Float,
+    val backupTimerMinutes: Int? = null
 )
 
 sealed interface TrackingState {
@@ -32,6 +33,7 @@ sealed interface TrackingState {
         val accuracyMeters: Float? = null,
         val isSnoozed: Boolean = false,
         val backupInnerRadiusMeters: Double? = null,
+        val backupTimerRemainingSeconds: Long? = null,
         val gpsStaleWarning: Boolean = false,
         val lowBatteryWarning: Boolean = false
     ) : TrackingState

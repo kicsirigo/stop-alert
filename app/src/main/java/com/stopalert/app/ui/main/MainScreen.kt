@@ -120,7 +120,8 @@ fun MainScreen(
     val isArmed = trackingState !is TrackingState.Idle
     val armedState = trackingState as? TrackingState.Armed
     val activeUserLoc = armedState?.userLocation ?: uiState.userLocation
-    val activeRadius = armedState?.effectiveRadiusMeters ?: uiState.radiusMeters.toDouble()
+    // Keep the armed red circle strictly fixed to the user's chosen radius (no speed-jitter resizing)
+    val activeRadius = armedState?.target?.radiusMeters ?: uiState.radiusMeters.toDouble()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -328,6 +329,17 @@ fun MainScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+
+                        if (armedState.backupTimerRemainingSeconds != null) {
+                            val rem = armedState.backupTimerRemainingSeconds
+                            val formattedTimer = String.format(java.util.Locale.US, "%d:%02d", rem / 60L, rem % 60L)
+                            Text(
+                                text = s.backupCountdown(formattedTimer),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
                             )
                         }
 
@@ -663,6 +675,51 @@ fun MainScreen(
                         enabled = !isArmed,
                         valueRange = 150f..5000f
                     )
+                }
+
+                // Tunnel backup timer row (shown in Tram/Metro mode when not armed)
+                if (uiState.selectedTransportMode == TransportMode.TRAM_METRO && !isArmed) {
+                    val autoMin = viewModel.suggestedMetroBackupMinutes(uiState)
+                    val presetOptions = buildList<Pair<Int?, String>> {
+                        add(null to s.timerOff)
+                        if (autoMin != null) add(autoMin to s.timerAuto(autoMin))
+                        for (m in listOf(5, 10, 15, 20)) {
+                            if (m != autoMin) add(m to s.timerMinutes(m))
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = s.tunnelBackupTimer,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(presetOptions) { (minutes, label) ->
+                                val selected = uiState.backupTimerMinutes == minutes
+                                Surface(
+                                    onClick = { viewModel.onSelectBackupTimerMinutes(minutes) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    contentColor = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Vibration-only switch + Alarm Volume == 0 Warning

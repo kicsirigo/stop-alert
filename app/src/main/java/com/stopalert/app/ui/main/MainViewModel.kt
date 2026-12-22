@@ -25,7 +25,9 @@ import com.stopalert.app.data.prefs.AppPreferences
 import com.stopalert.app.data.prefs.AppThemeMode
 import com.stopalert.app.data.prefs.UserSettings
 import com.stopalert.app.domain.CoordinateParser
+import com.stopalert.app.domain.GeoMath
 import com.stopalert.app.domain.GeoPoint
+import com.stopalert.app.domain.GeofenceEvaluator
 import com.stopalert.app.domain.TransportMode
 import com.stopalert.app.service.ActiveTarget
 import com.stopalert.app.service.AlarmPlayer
@@ -55,6 +57,7 @@ data class MainUiState(
     val selectedTransportMode: TransportMode = TransportMode.BUS,
     val radiusMeters: Int = TransportMode.BUS.defaultRadiusMeters,
     val vibrationOnly: Boolean = false,
+    val backupTimerMinutes: Int? = null,
     val isCurrentDestinationFavorite: Boolean = false,
     val userLocation: GeoPoint? = null,
     val mapCenter: GeoPoint? = null,
@@ -369,9 +372,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 selectedTransportMode = mode,
-                radiusMeters = mode.defaultRadiusMeters
+                radiusMeters = mode.defaultRadiusMeters,
+                backupTimerMinutes = if (mode == TransportMode.TRAM_METRO) it.backupTimerMinutes else null
             )
         }
+    }
+
+    fun onSelectBackupTimerMinutes(minutes: Int?) {
+        _uiState.update { it.copy(backupTimerMinutes = minutes) }
+    }
+
+    fun suggestedMetroBackupMinutes(state: MainUiState): Int? {
+        val user = state.userLocation ?: return null
+        val dest = state.selectedDestination ?: return null
+        val dist = GeoMath.distanceMeters(user.latitude, user.longitude, dest.latitude, dest.longitude)
+        return GeofenceEvaluator.suggestMetroBackupMinutes(dist)
     }
 
     fun onRadiusChanged(meters: Int) {
@@ -478,7 +493,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dynamicSpeedRadiusEnabled = settings.dynamicSpeedRadiusEnabled,
             snoozeDurationSeconds = settings.snoozeDurationSeconds,
             backupInnerRadiusMeters = settings.backupInnerRadiusMeters,
-            maxAccuracyMeters = settings.maxAccuracyMeters
+            maxAccuracyMeters = settings.maxAccuracyMeters,
+            backupTimerMinutes = if (state.selectedTransportMode == TransportMode.TRAM_METRO) {
+                state.backupTimerMinutes
+            } else {
+                null
+            }
         )
 
         // Save to recent zones

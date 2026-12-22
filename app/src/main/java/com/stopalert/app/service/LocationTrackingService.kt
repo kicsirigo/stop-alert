@@ -149,13 +149,16 @@ class LocationTrackingService : Service() {
             dynamicSpeedRadiusEnabled = target.dynamicSpeedRadiusEnabled,
             maxAccuracyMeters = target.maxAccuracyMeters,
             snoozeDurationMs = target.snoozeDurationSeconds * 1000L,
-            backupInnerRadiusMeters = target.backupInnerRadiusMeters.toDouble()
+            backupInnerRadiusMeters = target.backupInnerRadiusMeters.toDouble(),
+            backupTimerMs = target.backupTimerMinutes?.takeIf { it > 0 }?.let { it * 60_000L }
         )
-        evaluator = GeofenceEvaluator(config = config, startTimeMs = System.currentTimeMillis())
+        val nowMs = System.currentTimeMillis()
+        evaluator = GeofenceEvaluator(config = config, startTimeMs = nowMs)
 
         val initialState = TrackingState.Armed(
             target = target,
-            effectiveRadiusMeters = target.radiusMeters
+            effectiveRadiusMeters = target.radiusMeters,
+            backupTimerRemainingSeconds = evaluator?.remainingBackupTimerSeconds(nowMs)
         )
         TrackingStateHolder.update(initialState)
 
@@ -287,6 +290,7 @@ class LocationTrackingService : Service() {
                         accuracyMeters = sample.accuracyMeters,
                         isSnoozed = isSnoozed,
                         backupInnerRadiusMeters = if (isSnoozed) eval.backupInnerRadius else null,
+                        backupTimerRemainingSeconds = eval.remainingBackupTimerSeconds(System.currentTimeMillis()),
                         gpsStaleWarning = safety.gpsStale,
                         lowBatteryWarning = safety.lowBattery
                     )
@@ -328,11 +332,19 @@ class LocationTrackingService : Service() {
                     continue
                 }
 
+                val backupTimerAction = eval.checkBackupTimer(now)
+                if (backupTimerAction is GeofenceAction.TriggerAlarm) {
+                    val lastDist = (TrackingStateHolder.state.value as? TrackingState.Armed)?.distanceMeters
+                    triggerAlarm(target, lastDist, backupTimerAction.reason, isTest = false)
+                    continue
+                }
+
                 val safety = eval.evaluateSafetyNet(now, latestBatteryPercent)
                 val current = TrackingStateHolder.state.value
                 if (current is TrackingState.Armed) {
                     TrackingStateHolder.update(
                         current.copy(
+                            backupTimerRemainingSeconds = eval.remainingBackupTimerSeconds(now),
                             gpsStaleWarning = safety.gpsStale,
                             lowBatteryWarning = safety.lowBattery
                         )
@@ -474,11 +486,8 @@ class LocationTrackingService : Service() {
         if (locationManager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             result.add(LocationManager.GPS_PROVIDER)
         }
-        if (result.isEmpty() && locationManager.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
-            result.add(LocationManager.NETWORK_PROVIDER)
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            locationManager.allProviders.contains(LocationManager.NETWORK_PROVIDER)
-        ) {
+        // Always include NETWORK_PROVIDER so underground metro station 4G/Wi-Fi repeaters work
+        if (locationManager.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
             result.add(LocationManager.NETWORK_PROVIDER)
         }
         return result
@@ -634,6 +643,7 @@ class LocationTrackingService : Service() {
         val lat = intent.getDoubleExtra(EXTRA_LAT, Double.NaN)
         val lon = intent.getDoubleExtra(EXTRA_LON, Double.NaN)
         if (lat.isNaN() || lon.isNaN()) return null
+        val backupMin = intent.getIntExtra(EXTRA_BACKUP_TIMER_MINUTES, 0).takeIf { it > 0 }
         return ActiveTarget(
             name = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "Destination" },
             latitude = lat,
@@ -641,10 +651,11 @@ class LocationTrackingService : Service() {
             radiusMeters = intent.getDoubleExtra(EXTRA_RADIUS, 1000.0),
             transportMode = TransportMode.fromNameOrDefault(intent.getStringExtra(EXTRA_TRANSPORT_MODE)),
             vibrationOnly = intent.getBooleanExtra(EXTRA_VIBRATION_ONLY, false),
-            dynamicSpeedRadiusEnabled = intent.getBooleanExtra(EXTRA_DYNAMIC_SPEED, true),
+            dynamicSpeedRadiusEnabled = intent.getBooleanExtra(EXTRA_DYNAMIC_SPEED, false),
             snoozeDurationSeconds = intent.getIntExtra(EXTRA_SNOOZE_SECONDS, 60),
             backupInnerRadiusMeters = intent.getIntExtra(EXTRA_BACKUP_RADIUS, 200),
-            maxAccuracyMeters = intent.getFloatExtra(EXTRA_MAX_ACCURACY, 100f)
+            maxAccuracyMeters = intent.getFloatExtra(EXTRA_MAX_ACCURACY, 100f),
+            backupTimerMinutes = backupMin
         )
     }
 
@@ -666,6 +677,7 @@ class LocationTrackingService : Service() {
         const val EXTRA_SNOOZE_SECONDS = "extra_snooze_seconds"
         const val EXTRA_BACKUP_RADIUS = "extra_backup_radius"
         const val EXTRA_MAX_ACCURACY = "extra_max_accuracy"
+        const val EXTRA_BACKUP_TIMER_MINUTES = "extra_backup_timer_minutes"
 
         private const val CHANNEL_TRACKING = "stop_alert_tracking"
         private const val CHANNEL_ALARM = "stop_alert_alarm"
@@ -688,6 +700,7 @@ class LocationTrackingService : Service() {
                 putExtra(EXTRA_SNOOZE_SECONDS, target.snoozeDurationSeconds)
                 putExtra(EXTRA_BACKUP_RADIUS, target.backupInnerRadiusMeters)
                 putExtra(EXTRA_MAX_ACCURACY, target.maxAccuracyMeters)
+                putExtra(EXTRA_BACKUP_TIMER_MINUTES, target.backupTimerMinutes ?: 0)
             }
         }
 
