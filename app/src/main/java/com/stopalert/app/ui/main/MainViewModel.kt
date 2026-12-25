@@ -15,6 +15,7 @@ import com.stopalert.app.data.local.HungaryTransitRepository
 import com.stopalert.app.data.local.SavedZoneEntity
 import com.stopalert.app.data.local.StopAlertDatabase
 import com.stopalert.app.data.network.GitHubUpdateChecker
+import com.stopalert.app.data.network.HungaryTransitStopsApi
 import com.stopalert.app.data.network.PhotonGeocoder
 import com.stopalert.app.data.network.ReleaseUpdate
 import com.stopalert.app.data.network.SearchPlace
@@ -165,10 +166,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (best != null) {
             val point = GeoPoint(best.latitude, best.longitude)
+            val inHungary = HungaryTransitStopsApi.isInsideHungary(point.latitude, point.longitude)
             _uiState.update { state ->
                 state.copy(
                     userLocation = point,
-                    cameraRequest = if (moveCamera) CameraMoveRequest(point, zoom = 13.5) else state.cameraRequest
+                    cameraRequest = if (moveCamera && inHungary) CameraMoveRequest(point, zoom = 13.5) else state.cameraRequest
                 )
             }
         }
@@ -177,6 +179,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onMapTap(point: GeoPoint) {
         if (trackingState.value !is TrackingState.Idle) return
         if (_uiState.value.isPinMode) return
+        if (!HungaryTransitStopsApi.isInsideHungary(point.latitude, point.longitude)) return
         val formatted = String.format(Locale.US, "%.4f, %.4f", point.latitude, point.longitude)
         _uiState.update {
             it.copy(
@@ -285,8 +288,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchQuery = query, searchError = null) }
         searchJob?.cancel()
 
-        // Instant coordinate / Google Maps URL pinning (works offline!)
+        // Instant coordinate / Google Maps URL pinning (Hungary only, works offline!)
         val parsedCoord = CoordinateParser.parseLatLon(query)
+            ?.takeIf { HungaryTransitStopsApi.isInsideHungary(it.latitude, it.longitude) }
         if (parsedCoord != null) {
             val formatted = String.format(Locale.US, "%.5f, %.5f", parsedCoord.latitude, parsedCoord.longitude)
             _uiState.update {

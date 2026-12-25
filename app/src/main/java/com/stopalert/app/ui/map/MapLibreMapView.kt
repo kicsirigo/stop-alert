@@ -24,6 +24,7 @@ import com.stopalert.app.domain.GeoPoint
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -144,9 +145,16 @@ fun MapLibreMapView(
             map.uiSettings.isRotateGesturesEnabled = true
             map.uiSettings.isTiltGesturesEnabled = false
 
+            val hungaryBounds = LatLngBounds.Builder()
+                .include(LatLng(45.737, 16.113))
+                .include(LatLng(48.585, 22.897))
+                .build()
+            map.setLatLngBoundsForCameraTarget(hungaryBounds)
+            map.setMinZoomPreference(6.5)
+
             map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(48.2082, 16.3738)) // Default Central Europe until GPS lock
-                .zoom(11.0)
+                .target(LatLng(47.1625, 19.5033)) // Hungary center until GPS lock
+                .zoom(7.0)
                 .build()
 
             map.addOnMapClickListener { latLng ->
