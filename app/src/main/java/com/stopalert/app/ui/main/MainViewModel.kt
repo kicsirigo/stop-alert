@@ -73,6 +73,7 @@ data class MainUiState(
     val isCheckingUpdate: Boolean = false,
     val transitStops: List<TransitStop> = emptyList(),
     val transitLinesGeoJson: String? = null,
+    val hungaryMaskGeoJson: String? = null,
     val showTransitStops: Boolean = true,
     val isLoadingStops: Boolean = false,
     val isPinMode: Boolean = false,
@@ -135,8 +136,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val linesJson = transitRepository.loadTransitLinesGeoJson()
-            if (linesJson != null) {
-                _uiState.update { it.copy(transitLinesGeoJson = linesJson) }
+            val maskJson = transitRepository.loadHungaryMaskGeoJson()
+            _uiState.update {
+                it.copy(
+                    transitLinesGeoJson = linesJson ?: it.transitLinesGeoJson,
+                    hungaryMaskGeoJson = maskJson ?: it.hungaryMaskGeoJson
+                )
             }
         }
     }

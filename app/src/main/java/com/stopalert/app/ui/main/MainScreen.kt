@@ -139,6 +139,7 @@ fun MainScreen(
                 userLocation = activeUserLoc,
                 transitStops = uiState.transitStops,
                 transitLinesGeoJson = uiState.transitLinesGeoJson,
+                hungaryMaskGeoJson = uiState.hungaryMaskGeoJson,
                 showTransitStops = uiState.showTransitStops,
                 isArmed = isArmed,
                 darkTheme = darkTheme,

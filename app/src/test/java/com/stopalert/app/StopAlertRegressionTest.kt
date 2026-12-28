@@ -88,6 +88,22 @@ class StopAlertRegressionTest {
         for (line in listOf("M1", "M2", "M3", "M4", "H5", "H6", "H7", "H8")) {
             assertTrue("Expected line $line in hu_transit_lines.bin", linesJson!!.contains("\"line\":\"$line\""))
         }
+
+        // Hungary border mask GeoJSON asset check
+        val maskFile = listOf(
+            File("src/main/assets/${HungaryTransitRepository.BORDER_MASK_ASSET_NAME}"),
+            File("app/src/main/assets/${HungaryTransitRepository.BORDER_MASK_ASSET_NAME}")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected ${HungaryTransitRepository.BORDER_MASK_ASSET_NAME} to exist", maskFile)
+
+        val repoWithMask = HungaryTransitRepository(
+            openAssetStream = { FileInputStream(assetFile!!) },
+            openBorderMaskStream = { FileInputStream(maskFile!!) }
+        )
+        val maskJson = repoWithMask.loadHungaryMaskGeoJson()
+        assertNotNull("Expected Hungary border mask GeoJSON to load", maskJson)
+        assertTrue("Expected inverted mask feature", maskJson!!.contains("\"role\":\"mask\""))
+        assertTrue("Expected border outline feature", maskJson.contains("\"role\":\"border\""))
     }
 
     @Test

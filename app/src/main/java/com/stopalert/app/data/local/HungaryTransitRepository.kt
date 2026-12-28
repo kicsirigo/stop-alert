@@ -25,11 +25,13 @@ import kotlin.math.floor
  */
 class HungaryTransitRepository(
     private val openAssetStream: () -> InputStream,
-    private val openLinesStream: (() -> InputStream)? = null
+    private val openLinesStream: (() -> InputStream)? = null,
+    private val openBorderMaskStream: (() -> InputStream)? = null
 ) {
     constructor(context: Context) : this(
         openAssetStream = { context.applicationContext.assets.open(ASSET_NAME) },
-        openLinesStream = { context.applicationContext.assets.open(LINES_ASSET_NAME) }
+        openLinesStream = { context.applicationContext.assets.open(LINES_ASSET_NAME) },
+        openBorderMaskStream = { context.applicationContext.assets.open(BORDER_MASK_ASSET_NAME) }
     )
 
     private data class IndexedStop(
@@ -48,6 +50,9 @@ class HungaryTransitRepository(
     @Volatile
     private var cachedLinesGeoJson: String? = null
 
+    @Volatile
+    private var cachedBorderMaskGeoJson: String? = null
+
     suspend fun loadTransitLinesGeoJson(): String? {
         cachedLinesGeoJson?.let { return it }
         val opener = openLinesStream ?: return null
@@ -60,6 +65,22 @@ class HungaryTransitRepository(
                 cachedLinesGeoJson = text
             }.onFailure { err ->
                 Log.e(TAG, "Failed to load offline Metro/HÉV lines asset", err)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun loadHungaryMaskGeoJson(): String? {
+        cachedBorderMaskGeoJson?.let { return it }
+        val opener = openBorderMaskStream ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                opener().use { raw ->
+                    GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            }.onSuccess { text ->
+                cachedBorderMaskGeoJson = text
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to load Hungary border mask asset", err)
             }.getOrNull()
         }
     }
@@ -262,6 +283,7 @@ class HungaryTransitRepository(
         private const val TAG = "HungaryTransitRepo"
         const val ASSET_NAME = "hu_transit_stops.bin"
         const val LINES_ASSET_NAME = "hu_transit_lines.bin"
+        const val BORDER_MASK_ASSET_NAME = "hu_border_mask.bin"
         private const val GRID_SCALE = 20.0 // 0.05 degree cells (~5.5 km)
 
         private fun cellKey(lat: Double, lon: Double): Long {

@@ -44,6 +44,7 @@ import org.maplibre.geojson.Polygon
 const val OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 const val OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 
+private const val SOURCE_HU_MASK = "stop-alert-hu-mask-source"
 private const val SOURCE_ZONE = "stop-alert-zone-source"
 private const val SOURCE_BACKUP_ZONE = "stop-alert-backup-zone-source"
 private const val SOURCE_TRANSIT_LINES = "stop-alert-transit-lines-source"
@@ -51,6 +52,8 @@ private const val SOURCE_TRANSIT_STOPS = "stop-alert-transit-stops-source"
 private const val SOURCE_TARGET_PIN = "stop-alert-target-pin-source"
 private const val SOURCE_USER_LOC = "stop-alert-user-loc-source"
 
+private const val LAYER_HU_OUTSIDE_MASK = "stop-alert-hu-outside-mask"
+private const val LAYER_HU_BORDER = "stop-alert-hu-border"
 private const val LAYER_ZONE_FILL = "stop-alert-zone-fill"
 private const val LAYER_ZONE_STROKE = "stop-alert-zone-stroke"
 private const val LAYER_BACKUP_STROKE = "stop-alert-backup-stroke"
@@ -86,6 +89,7 @@ fun MapLibreMapView(
     userLocation: GeoPoint?,
     transitStops: List<TransitStop>,
     transitLinesGeoJson: String?,
+    hungaryMaskGeoJson: String?,
     showTransitStops: Boolean,
     isArmed: Boolean,
     darkTheme: Boolean,
@@ -263,6 +267,16 @@ fun MapLibreMapView(
             zoneSource?.setGeoJson(empty)
             backupSource?.setGeoJson(empty)
             pinSource?.setGeoJson(empty)
+        }
+    }
+
+    // Mask everything outside Hungary's exact country border so only Hungary's map is visible
+    LaunchedEffect(styleReady, hungaryMaskGeoJson) {
+        val style = mapLibreMap?.style ?: return@LaunchedEffect
+        if (!styleReady || !style.isFullyLoaded) return@LaunchedEffect
+        val maskSource = style.getSourceAs<GeoJsonSource>(SOURCE_HU_MASK)
+        if (!hungaryMaskGeoJson.isNullOrBlank()) {
+            maskSource?.setGeoJson(hungaryMaskGeoJson)
         }
     }
 
@@ -445,6 +459,9 @@ private fun isFootwayOrPathLayer(layerId: String): Boolean {
 
 private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
     val empty = FeatureCollection.fromFeatures(emptyArray())
+    if (style.getSource(SOURCE_HU_MASK) == null) {
+        style.addSource(GeoJsonSource(SOURCE_HU_MASK, empty))
+    }
     if (style.getSource(SOURCE_ZONE) == null) {
         style.addSource(GeoJsonSource(SOURCE_ZONE, empty))
     }
@@ -462,6 +479,35 @@ private fun setupOverlayLayers(style: Style, darkTheme: Boolean) {
     }
     if (style.getSource(SOURCE_USER_LOC) == null) {
         style.addSource(GeoJsonSource(SOURCE_USER_LOC, empty))
+    }
+
+    // Solid theme-matched mask outside Hungary's border (hides all neighboring countries)
+    if (style.getLayer(LAYER_HU_OUTSIDE_MASK) == null) {
+        style.addLayer(
+            FillLayer(LAYER_HU_OUTSIDE_MASK, SOURCE_HU_MASK).apply {
+                setFilter(Expression.eq(Expression.get("role"), Expression.literal("mask")))
+                setProperties(
+                    PropertyFactory.fillColor(
+                        Color.parseColor(if (darkTheme) "#0F172A" else "#F1F5F9")
+                    ),
+                    PropertyFactory.fillOpacity(1.0f)
+                )
+            }
+        )
+    }
+    if (style.getLayer(LAYER_HU_BORDER) == null) {
+        style.addLayer(
+            LineLayer(LAYER_HU_BORDER, SOURCE_HU_MASK).apply {
+                setFilter(Expression.eq(Expression.get("role"), Expression.literal("border")))
+                setProperties(
+                    PropertyFactory.lineColor(
+                        Color.parseColor(if (darkTheme) "#475569" else "#94A3B8")
+                    ),
+                    PropertyFactory.lineWidth(2.0f),
+                    PropertyFactory.lineOpacity(0.9f)
+                )
+            }
+        )
     }
 
     if (style.getLayer(LAYER_ZONE_FILL) == null) {
