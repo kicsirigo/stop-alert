@@ -17,7 +17,10 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -367,16 +370,48 @@ def build_lines_geojson(
 
 def download_pbf(dest: Path) -> None:
     print(f"Downloading {GEOFABRIK_HU_URL} -> {dest}")
+    user_agent = "StopAlert-DatasetBuilder/1.0 (+https://github.com/kicsirigo/stop-alert)"
+    curl_bin = shutil.which("curl")
+    if curl_bin:
+        cmd = [
+            curl_bin,
+            "-4",
+            "-fSL",
+            "--connect-timeout",
+            "30",
+            "--retry",
+            "4",
+            "--retry-delay",
+            "5",
+            "--retry-all-errors",
+            "-A",
+            user_agent,
+            "-o",
+            str(dest),
+            GEOFABRIK_HU_URL,
+        ]
+        subprocess.run(cmd, check=True)
+        return
+
     req = urllib.request.Request(
         GEOFABRIK_HU_URL,
-        headers={"User-Agent": "StopAlert-DatasetBuilder/1.0 (+https://github.com/kicsirigo/stop-alert)"},
+        headers={"User-Agent": user_agent},
     )
-    with urllib.request.urlopen(req, timeout=180) as resp, open(dest, "wb") as out:
-        while True:
-            chunk = resp.read(1024 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
+    for attempt in range(1, 5):
+        try:
+            with urllib.request.urlopen(req, timeout=180) as resp, open(dest, "wb") as out:
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            return
+        except Exception as exc:
+            if attempt == 4:
+                raise
+            wait_sec = attempt * 10
+            print(f"Download attempt {attempt} failed ({exc}); retrying in {wait_sec}s...")
+            time.sleep(wait_sec)
 
 
 def main() -> None:
